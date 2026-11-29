@@ -24,10 +24,8 @@ if [ ! -f "$KEYMAPS/en-us" ] && [ -f "$ROOT/qemu-11.1.3/pc-bios/keymaps/en-us" ]
 fi
 
 if [ ! -f "$ASSETS/system.img.z" ]; then
-    echo "Packing $FLAVOR guest images into APK assets..."
-    cp "$IMG/kernel-qemu" "$IMG/ramdisk.img" "$ASSETS/"
-    gzip -6 -c "$IMG/system.img" > "$ASSETS/system.img.z"
-    gzip -6 -c "$IMG/userdata.img" > "$ASSETS/userdata.img.z"
+    echo "Preparing $FLAVOR guest images into APK assets..."
+    "$ROOT/scripts/prepare-rom.sh" "$FLAVOR"
 fi
 
 cd "$APP"

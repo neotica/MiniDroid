@@ -1,24 +1,25 @@
 #!/usr/bin/env python3
 """
-Customize an Android 1.6 (Donut) YAFFS2 system.img (2048-byte pages + 64-byte OOB):
+Customize an Android 1.6 / 2.2 (Donut / Froyo) YAFFS2 system.img (2048-byte pages + 64-byte OOB):
   1. Append an APK directly into /system/app/<name>.apk
-  2. Optionally append a one-time Launcher shortcut hook to /system/etc/init.goldfish.sh
+  2. Append a one-time Launcher shortcut hook to /system/etc/init.goldfish.sh
      so the bundled app appears on the stock Home screen right next to Browser.
 
 Usage:
-    python3 scripts/inject-system-apk.py images/system-stock.img images/HoloMarket-v1.5.3.apk images/system.img HoloMarket.apk
+    python3 scripts/inject-system-apk.py <stock_system.img> <apk_path> <out_system.img> [TargetName.apk] [--screen 1|2]
 """
+import argparse
 import os
 import struct
-import sys
 
 PAGE_DATA = 2048
 PAGE_OOB = 64
 PAGE_TOTAL = PAGE_DATA + PAGE_OOB
-SEQ_NUMBER = 0x1000
 
-PIN_HOLOMARKET_HOOK = """
-# Pin built-in HoloMarket on stock Home screen right next to Browser (screen 1, cellX=3, cellY=3)
+
+def make_pin_hook(default_screen: int) -> str:
+    return f"""
+# Pin built-in HoloMarket on stock Home screen next to Browser (or center screen {default_screen})
 if ls /data/misc/.holomarket_pinned >/dev/null 2>&1; then
     :
 else
@@ -33,16 +34,31 @@ else
                     has=`sqlite3 "$DB" "SELECT count(*) FROM favorites WHERE intent LIKE '%id.neotica.holomarket%';" 2>/dev/null`
                     case "$has" in
                         0)
-                            cx=3; cy=3
-                            occ=`sqlite3 "$DB" "SELECT count(*) FROM favorites WHERE container=-100 AND screen=1 AND cellX=3 AND cellY=3;" 2>/dev/null`
+                            scr={default_screen}; cx=3; cy=3
+                            brow=`sqlite3 "$DB" "SELECT screen,cellX,cellY FROM favorites WHERE container=-100 AND intent LIKE '%BrowserActivity%' LIMIT 1;" 2>/dev/null`
+                            case "$brow" in
+                                *'|'*'|'*)
+                                    OLDIFS="$IFS"; IFS='|'
+                                    set -- $brow
+                                    IFS="$OLDIFS"
+                                    scr="$1"; bx="$2"; by="$3"
+                                    case "$bx" in
+                                        0) cx=1; cy="$by" ;;
+                                        1) cx=2; cy="$by" ;;
+                                        2) cx=3; cy="$by" ;;
+                                        3) cx=2; cy="$by" ;;
+                                    esac
+                                    ;;
+                            esac
+                            occ=`sqlite3 "$DB" "SELECT count(*) FROM favorites WHERE container=-100 AND screen=$scr AND cellX=$cx AND cellY=$cy;" 2>/dev/null`
                             case "$occ" in
                                 0) ;;
                                 *) cx=1; cy=2 ;;
                             esac
-                            sqlite3 "$DB" "INSERT INTO favorites (title,intent,container,screen,cellX,cellY,spanX,spanY,itemType) VALUES ('HoloMarket','#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;launchFlags=0x10200000;component=id.neotica.holomarket/.feature.home.ui.MainActivity;end',-100,1,$cx,$cy,1,1,0);" 2>/dev/null
+                            sqlite3 "$DB" "INSERT INTO favorites (title,intent,container,screen,cellX,cellY,spanX,spanY,itemType) VALUES ('HoloMarket','#Intent;action=android.intent.action.MAIN;category=android.intent.category.LAUNCHER;launchFlags=0x10200000;component=id.neotica.holomarket/.feature.home.ui.MainActivity;end',-100,$scr,$cx,$cy,1,1,0);" 2>/dev/null
                             ps | while read u p rest; do
                                 case "$rest" in
-                                    *android.process.acore*) kill "$p" 2>/dev/null ;;
+                                    *android.process.acore*|*com.android.launcher*) kill "$p" 2>/dev/null ;;
                                 esac
                             done
                             ;;
@@ -59,17 +75,20 @@ fi
 """
 
 
-def find_app_dir_and_template(img: bytes):
+def scan_yaffs2(img: bytes):
     n_pages = len(img) // PAGE_TOTAL
     app_oid = None
     template_hdr = None
     init_sh_oid = None
     max_oid = 0
+    max_seq = 0x1000
 
     for p in range(n_pages):
         off = p * PAGE_TOTAL
         oob = img[off + PAGE_DATA : off + PAGE_TOTAL]
         seq, oid, cid, nbytes = struct.unpack_from("<IIII", oob, 0)
+        if seq != 0xFFFFFFFF and seq > max_seq:
+            max_seq = seq
         if oid < 0x100000 and oid > max_oid:
             max_oid = oid
         if cid == 0 and nbytes == 0xFFFF:
@@ -84,10 +103,17 @@ def find_app_dir_and_template(img: bytes):
 
     if app_oid is None or template_hdr is None:
         raise RuntimeError("Could not locate /app directory or template file header in YAFFS2 image")
-    return app_oid, template_hdr, init_sh_oid, max_oid
+    return app_oid, template_hdr, init_sh_oid, max_oid, max_seq
 
 
-def patch_init_goldfish_sh(out: bytearray, init_sh_oid: int, hook_text: str):
+def pad_to_block_boundary(out: bytearray):
+    pages_now = len(out) // PAGE_TOTAL
+    rem = pages_now % 64
+    if rem != 0:
+        out.extend(b"\xff" * ((64 - rem) * PAGE_TOTAL))
+
+
+def patch_init_goldfish_sh(out: bytearray, init_sh_oid: int, hook_text: str, new_seq: int):
     n_pages = len(out) // PAGE_TOTAL
     hdr_page = None
     chunks = {}
@@ -111,14 +137,8 @@ def patch_init_goldfish_sh(out: bytearray, init_sh_oid: int, hook_text: str):
         return
 
     new_script = orig_script.rstrip(b"\n") + b"\n" + hook_text.encode("ascii")
-    # Pad to the next 64-page YAFFS2 erase block boundary so every erase block has a uniform seqNumber
-    pages_now = len(out) // PAGE_TOTAL
-    rem = pages_now % 64
-    if rem != 0:
-        out.extend(b"\xff" * ((64 - rem) * PAGE_TOTAL))
+    pad_to_block_boundary(out)
 
-    # Update header + data using next YAFFS2 sequence number (cleanly supports >1 page)
-    new_seq = SEQ_NUMBER + 1
     hdr = bytearray(out[hdr_page * PAGE_TOTAL : hdr_page * PAGE_TOTAL + PAGE_DATA])
     struct.pack_into("<I", hdr, 0x124, len(new_script))
     hdr_oob = bytearray(PAGE_OOB)
@@ -137,19 +157,25 @@ def patch_init_goldfish_sh(out: bytearray, init_sh_oid: int, hook_text: str):
         out.extend(oob)
         cid += 1
 
-    print(f"Patched /system/etc/init.goldfish.sh ({orig_size} -> {len(new_script)} bytes, oid={init_sh_oid})")
+    print(f"Patched /system/etc/init.goldfish.sh ({orig_size} -> {len(new_script)} bytes, oid={init_sh_oid}, seq={hex(new_seq)})")
 
 
-def inject_apk(src_img_path: str, apk_path: str, out_img_path: str, target_name: str, pin_holomarket: bool = True):
+def inject_apk(
+    src_img_path: str,
+    apk_path: str,
+    out_img_path: str,
+    target_name: str,
+    default_screen: int = 1,
+    pin_holomarket: bool = True,
+):
     img = open(src_img_path, "rb").read()
     if len(img) % PAGE_TOTAL != 0:
         raise RuntimeError(f"Unexpected YAFFS2 image size (not multiple of {PAGE_TOTAL}): {len(img)}")
 
     apk = open(apk_path, "rb").read()
-    app_oid, hdr, init_sh_oid, max_oid = find_app_dir_and_template(img)
+    app_oid, hdr, init_sh_oid, max_oid, max_seq = scan_yaffs2(img)
     new_oid = max_oid + 1
 
-    # Update object header: name (offset 10..265), mode=0100644 (0x10c), uid/gid=0, fileSize (0x124)
     name_bytes = target_name.encode("ascii")
     if len(name_bytes) > 254:
         raise ValueError("Target filename too long")
@@ -162,9 +188,12 @@ def inject_apk(src_img_path: str, apk_path: str, out_img_path: str, target_name:
     struct.pack_into("<I", hdr, 0x124, len(apk))   # fileSize
 
     out = bytearray(img)
+    pad_to_block_boundary(out)
+    apk_seq = max_seq + 1
+
     # Append header page (chunkId = 0, byteCount = 0xffff)
     hdr_oob = bytearray(PAGE_OOB)
-    struct.pack_into("<IIII", hdr_oob, 0, SEQ_NUMBER, new_oid, 0, 0xFFFF)
+    struct.pack_into("<IIII", hdr_oob, 0, apk_seq, new_oid, 0, 0xFFFF)
     out.extend(hdr)
     out.extend(hdr_oob)
 
@@ -175,27 +204,31 @@ def inject_apk(src_img_path: str, apk_path: str, out_img_path: str, target_name:
         page = bytearray(b"\xff" * PAGE_DATA)
         page[: len(piece)] = piece
         oob = bytearray(PAGE_OOB)
-        struct.pack_into("<IIII", oob, 0, SEQ_NUMBER, new_oid, chunk_id, len(piece))
+        struct.pack_into("<IIII", oob, 0, apk_seq, new_oid, chunk_id, len(piece))
         out.extend(page)
         out.extend(oob)
         chunk_id += 1
 
     if pin_holomarket and init_sh_oid is not None:
-        patch_init_goldfish_sh(out, init_sh_oid, PIN_HOLOMARKET_HOOK)
+        patch_init_goldfish_sh(out, init_sh_oid, make_pin_hook(default_screen), apk_seq + 1)
 
     with open(out_img_path, "wb") as f:
         f.write(out)
 
     print(
-        f"Injected /system/app/{target_name} ({len(apk)} bytes, oid={new_oid}, "
+        f"Injected /system/app/{target_name} ({len(apk)} bytes, oid={new_oid}, seq={hex(apk_seq)}, "
         f"{chunk_id} pages) -> {out_img_path} ({len(out)} bytes)"
     )
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 4:
-        print(f"Usage: {sys.argv[0]} <stock_system.img> <apk_path> <out_system.img> [TargetName.apk]")
-        sys.exit(1)
-    src, apk, dst = sys.argv[1], sys.argv[2], sys.argv[3]
-    name = sys.argv[4] if len(sys.argv) >= 5 else os.path.basename(apk)
-    inject_apk(src, apk, dst, name)
+    ap = argparse.ArgumentParser(description="Inject an APK and optional Home pin into Android YAFFS2 system.img")
+    ap.add_argument("src_img", help="Path to stock system.img")
+    ap.add_argument("apk_path", help="Path to APK to inject into /system/app/")
+    ap.add_argument("out_img", help="Path to output system.img")
+    ap.add_argument("target_name", nargs="?", default=None, help="Filename inside /system/app/ (default: basename of apk_path)")
+    ap.add_argument("--screen", type=int, default=1, help="Default Home screen index (1 for Donut, 2 for Froyo)")
+    ap.add_argument("--no-pin", action="store_true", help="Do not patch init.goldfish.sh to pin HoloMarket")
+    args = ap.parse_args()
+    name = args.target_name or os.path.basename(args.apk_path)
+    inject_apk(args.src_img, args.apk_path, args.out_img, name, default_screen=args.screen, pin_holomarket=not args.no_pin)

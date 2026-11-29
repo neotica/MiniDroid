@@ -1,6 +1,6 @@
 # MiniDroid — Android 1.6 (Donut) ARM Emulator App
 
-Port of the classic **Android 1.6 (Donut) ARM Goldfish** virtual platform onto modern **QEMU 11.1.3** (`arm-softmmu` + `aarch64` TCG JIT), packaged as a multi-flavor Android app (`id.neotica.minidroid.<flavor>`, e.g. `id.neotica.minidroid.donut`) with live shared storage for moving and installing `.apk` files.
+Port of the classic **Android Goldfish** ARM virtual platform (**Android 1.6 Donut** & **Android 2.2 Froyo**) onto modern **QEMU 11.1.3** (`arm-softmmu` + `aarch64` TCG JIT), packaged as a multi-flavor Android app (`id.neotica.minidroid.donut`, `id.neotica.minidroid.froyo`) with live shared storage for moving and installing `.apk` files.
 
 <img src="docs/home-unlocked.png" alt="Android 1.6 Home Screen running on QEMU 11.1.3 Goldfish" width="200" />
 ## Architecture
@@ -68,11 +68,13 @@ cd .. && ./scripts/run-mac.sh
 ./scripts/fetch-android-deps.sh
 ./scripts/build-android-deps.sh
 ./scripts/build-android-qemu.sh
-./scripts/build-apk.sh donut
+./scripts/build-apk.sh donut   # Android 1.6 -> id.neotica.minidroid.donut
+./scripts/build-apk.sh froyo   # Android 2.2 -> id.neotica.minidroid.froyo
 ```
-Install the resulting flavor APK (`id.neotica.minidroid.donut`) on any modern `arm64-v8a` Android 9+ phone:
+Install either (or both side-by-side) on any modern `arm64-v8a` Android 9+ phone:
 ```bash
 adb install -r android-app/app/build/outputs/apk/donut/debug/app-donut-debug.apk
+adb install -r android-app/app/build/outputs/apk/froyo/debug/app-froyo-debug.apk
 ```
 
 ### Adding Another Guest Flavor (e.g. `gingerbread`)

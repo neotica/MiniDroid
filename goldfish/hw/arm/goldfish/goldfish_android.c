@@ -198,7 +198,7 @@ static void goldfish_class_init(ObjectClass *oc, const void *data)
 {
     MachineClass *mc = MACHINE_CLASS(oc);
 
-    mc->desc = "Android 1.6 Goldfish ARM Emulator (ARM926EJ-S)";
+    mc->desc = "Android Goldfish ARM Emulator (ARM926EJ-S)";
     mc->init = goldfish_machine_init_fn;
     mc->default_cpu_type = ARM_CPU_TYPE_NAME("arm926");
     mc->default_ram_size = 128 * MiB;

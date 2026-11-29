@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [ donut ]
+        flavor: [ donut, froyo ]
 
     steps:
       - name: Checkout repository
@@ -78,19 +78,17 @@ jobs:
           mkdir -p android-app/app/src/main/jniLibs/arm64-v8a
           cp build-android/out/arm64-v8a/libqemu.so android-app/app/src/main/jniLibs/arm64-v8a/libqemu.so
 
-      - name: Cache stock Android 1.6 SDK image
-        if: matrix.flavor == 'donut'
+      - name: Cache stock Android SDK image (${{ matrix.flavor }})
         uses: actions/cache@v4
         with:
-          path: images/android-1.6_r03-linux.zip
-          key: android-1.6-r03-sdk-zip
+          path: images/${{ matrix.flavor }}/*.zip
+          key: android-sdk-zip-${{ matrix.flavor }}-v1
 
-      - name: Prepare Donut ROM with HoloMarket
-        if: matrix.flavor == 'donut'
+      - name: Prepare ${{ matrix.flavor }} ROM with HoloMarket
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           HOLOMARKET_TAG: ${{ inputs.holomarket_tag || 'latest' }}
-        run: ./scripts/prepare-donut-rom.sh
+        run: ./scripts/prepare-rom.sh "${{ matrix.flavor }}"
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
