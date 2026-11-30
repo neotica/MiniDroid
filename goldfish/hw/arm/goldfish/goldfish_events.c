@@ -56,6 +56,9 @@ typedef struct GoldfishEventsState {
         uint8_t *bits;
     } ev_bits[EV_MAX + 1];
 
+    /* Absolute axis info for PAGE_ABSDATA: [min, max, fuzz, flat] for ABS_X, ABS_Y, ABS_Z */
+    uint32_t abs_info[3 * 4];
+
     /* Pointer tracking for touchscreen */
     int abs_x;
     int abs_y;
@@ -104,6 +107,9 @@ static size_t get_page_len(GoldfishEventsState *s)
     if (page == PAGE_NAME) {
         return strlen(s->name);
     }
+    if (page == PAGE_ABSDATA) {
+        return sizeof(s->abs_info);
+    }
     if (page >= PAGE_EVBITS && page <= PAGE_EVBITS + EV_MAX) {
         return s->ev_bits[page - PAGE_EVBITS].len;
     }
@@ -119,6 +125,9 @@ static uint32_t get_page_data(GoldfishEventsState *s, size_t offset)
     }
     if (page == PAGE_NAME) {
         return (uint8_t)s->name[offset];
+    }
+    if (page == PAGE_ABSDATA) {
+        return s->abs_info[offset / 4];
     }
     if (page >= PAGE_EVBITS && page <= PAGE_EVBITS + EV_MAX) {
         return s->ev_bits[page - PAGE_EVBITS].bits[offset];
@@ -323,6 +332,14 @@ void goldfish_events_create(GoldfishBus *bus, int width, int height)
 
     events_set_bit(s, EV_SYN, EV_ABS);
     events_set_bits(s, EV_ABS, ABS_X, ABS_Z);
+
+    /* Report exact touchscreen bounds via PAGE_ABSDATA (required by Android 3.x InputReader) */
+    s->abs_info[ABS_X * 4 + 0] = 0;
+    s->abs_info[ABS_X * 4 + 1] = (uint32_t)(s->width - 1);
+    s->abs_info[ABS_Y * 4 + 0] = 0;
+    s->abs_info[ABS_Y * 4 + 1] = (uint32_t)(s->height - 1);
+    s->abs_info[ABS_Z * 4 + 0] = 0;
+    s->abs_info[ABS_Z * 4 + 1] = 1;
 
     s->dev.name = "goldfish_events";
     s->dev.id = 0;

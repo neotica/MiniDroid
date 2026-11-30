@@ -11,8 +11,8 @@ android {
         applicationId = "id.neotica.minidroid"
         minSdk = 28
         targetSdk = 34
-        versionCode = 14
-        versionName = "0.2.4"
+        versionCode = 15
+        versionName = "0.2.5"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -56,6 +56,25 @@ android {
             buildConfigField("int", "GUEST_HEIGHT", "480")
             buildConfigField("int", "GUEST_ROM_VERSION", "2")
             buildConfigField("int", "GUEST_PORT_OFFSET", "10")
+            buildConfigField(
+                "String",
+                "GUEST_KERNEL_APPEND",
+                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+            )
+        }
+
+        create("honeycomb") {
+            dimension = "guest"
+            applicationIdSuffix = ".honeycomb"
+            manifestPlaceholders["appLabel"] = "MiniDroid 3.2"
+            buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 3.2\"")
+            buildConfigField("String", "GUEST_OS_NAME", "\"Android 3.2\"")
+            buildConfigField("int", "GUEST_API_LEVEL", "13")
+            buildConfigField("int", "GUEST_RAM_MB", "512")
+            buildConfigField("int", "GUEST_WIDTH", "1024")
+            buildConfigField("int", "GUEST_HEIGHT", "600")
+            buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "20")
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",

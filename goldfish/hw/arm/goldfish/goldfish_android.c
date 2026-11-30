@@ -49,8 +49,8 @@ static void goldfish_machine_init_fn(MachineState *machine)
     GoldfishBus *bus;
     qemu_irq *pic;
 
-    if (machine->ram_size > 256 * MiB) {
-        error_report("goldfish: maximum supported RAM is 256 MiB");
+    if (machine->ram_size > 512 * MiB) {
+        error_report("goldfish: maximum supported RAM is 512 MiB");
         exit(1);
     }
 

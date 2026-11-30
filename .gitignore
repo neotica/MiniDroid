@@ -2,6 +2,11 @@
 .DS_Store
 .idea/
 
+# Private signing keystores & credentials (NEVER commit!)
+*.jks
+*.keystore
+docs/keystore-password.txt
+
 # Upstream QEMU source & tarballs (fetched locally)
 qemu-*/
 qemu-*.tar.xz

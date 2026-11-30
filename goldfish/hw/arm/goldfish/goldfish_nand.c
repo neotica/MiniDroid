@@ -416,7 +416,7 @@ void goldfish_nand_init(GoldfishBus *bus, const char *system_path,
 
     if (system_path && system_path[0]) {
         nand_add_partition(s, "system", system_path,
-                           128ULL * 1024 * 1024, true);
+                           256ULL * 1024 * 1024, true);
     }
     nand_add_partition(s, "userdata", userdata_path,
                        512ULL * 1024 * 1024, false);

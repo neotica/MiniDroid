@@ -317,9 +317,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val isLandscapeGuest: Boolean
+        get() = GuestProfile.width > GuestProfile.height
+
     private fun applyPortraitLock(locked: Boolean) {
         requestedOrientation = if (locked) {
-            ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            if (isLandscapeGuest) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+            }
         } else {
             ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
         }
@@ -388,10 +395,11 @@ class MainActivity : AppCompatActivity() {
     private fun showPowerMenu() {
         val portraitLocked = QemudServer.isPortraitLocked(this)
         val sdMb = ImageInstaller.getCurrentSdCardSizeMb(this)
+        val lockOrientationName = if (isLandscapeGuest) "Landscape" else "Portrait"
         val items = arrayOf(
             "Take Screenshot",
             if (isFullscreen) "Fullscreen: ON (Exit Fullscreen)" else "Fullscreen: OFF (Enter Fullscreen)",
-            if (portraitLocked) "Auto-Rotation: OFF (Portrait Locked)" else "Auto-Rotation: ON (Lock Portrait)",
+            if (portraitLocked) "Auto-Rotation: OFF ($lockOrientationName Locked)" else "Auto-Rotation: ON (Lock $lockOrientationName)",
             "Storage / SD Card Size ($sdMb MB)",
             "Logcat (AndroidRuntime)",
             "Power Button (Wake / Sleep)",
@@ -415,7 +423,7 @@ class MainActivity : AppCompatActivity() {
                         applyPortraitLock(nextLocked)
                         Toast.makeText(
                             this,
-                            if (nextLocked) "Portrait locked (auto-rotation OFF)" else "Auto-rotation ON",
+                            if (nextLocked) "$lockOrientationName locked (auto-rotation OFF)" else "Auto-rotation ON",
                             Toast.LENGTH_SHORT
                         ).show()
                     }

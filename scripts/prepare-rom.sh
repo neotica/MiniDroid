@@ -28,8 +28,13 @@ case "$FLAVOR" in
         SDK_ZIP="$IMG/android-2.2_r03-linux.zip"
         DEFAULT_SCREEN=2
         ;;
+    honeycomb)
+        SDK_URL="https://dl.google.com/android/repository/android-3.2_r01-linux.zip"
+        SDK_ZIP="$IMG/android-3.2_r01-linux.zip"
+        DEFAULT_SCREEN=2
+        ;;
     *)
-        echo "Unsupported flavor: $FLAVOR (supported: donut, froyo)" >&2
+        echo "Unsupported flavor: $FLAVOR (supported: donut, froyo, honeycomb)" >&2
         exit 1
         ;;
 esac
