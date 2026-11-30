@@ -1,0 +1,58 @@
+# MiniDroid Architecture
+
+MiniDroid runs classic 32-bit ARM Android OS images inside a modern **QEMU 11.1.3** (`arm-softmmu` + `aarch64` TCG JIT) binary cross-compiled for Android `arm64-v8a` and controlled by a pure-Kotlin Android host app.
+
+## 1. Goldfish Virtual Board (`goldfish/hw/arm/goldfish/`)
+
+Clean QEMU 11 port of the classic Android Goldfish ARM926EJ-S platform (`-M goldfish`, `board_id=1441`, up to `512 MiB` RAM):
+
+- **`goldfish_android.c`** — Machine definition, ARM926EJ-S CPU, RAM layout (up to 512 MiB), kernel/initrd loading, and device instantiation.
+- **`goldfish_bus.c`** — `goldfish_pic` (32-IRQ controller), `goldfish_pdev_bus` (platform device discovery bus), and `goldfish_memlog`.
+- **`goldfish_timer.c`** — Programmable system timer and real-time clock (`goldfish_rtc`).
+- **`goldfish_tty.c`** — Serial consoles (`ttyS0` kernel console, `ttyS1` QEMUD multiplexer).
+- **`goldfish_nand.c`** — MTD YAFFS2 flash controller (2048 B page + 64 B OOB):
+  - `system`: 256 MiB (read-only copy-on-write temp backing)
+  - `userdata`: 512 MiB (persistent `/data`)
+  - `cache`: 64 MiB
+- **`goldfish_fb.c`** — Dynamic-resolution RGB565 framebuffer (`320×480` for phone flavors, `1024×600` for tablet flavors at 160 dpi) → QEMU `DisplaySurface`/VNC with non-stalling 16 ms frame completion.
+- **`goldfish_audio.c`** — `/dev/eac` double-buffered 44.1 kHz 16-bit stereo PCM streamed over local `audio0` TCP chardev.
+- **`goldfish_events.c`** — `qwerty` keypad, `KEY_CAMERA` shutter, and 1:1 absolute touchscreen reporting exact bounds via `PAGE_ABSDATA` (compatible with Android 1.6 through 3.2 `InputReader`).
+- **`goldfish_mmc.c`** — SD/MMC block controller mounting sparse FAT32 `sdcard.img` (256 MB – 2 GB) at `/sdcard`.
+- **`goldfish_battery.c`** — Virtual battery/AC power status.
+- **Networking (`smc91c111` + patched `libslirp`)** — Guest `eth0` at `10.0.2.15`, host gateway `10.0.2.2`, DNS `10.0.2.3`, and stock root `adbd` forwarded to loopback.
+
+## 2. Android Host Native Engine (`libqemu.so`)
+
+Cross-compiled against Android NDK 27 (`aarch64-linux-android28`) into a single self-contained ~12 MB PIE executable (`libqemu.so`) linking only Android system libraries (`libc`, `libm`, `libdl`, `libz`):
+
+- Statically linked dependencies: `glib2`, `pixman`, `libslirp` (with `goldfish/libslirp-4.9.0-android-dns.patch` for `SLIRP_RESOLV_CONF` + `8.8.8.8`/`1.1.1.1` fallback), `libfdt`, `pcre2`, `libffi`, a minimal `libintl` stub, and Termux's `setjmp-aarch64` shim.
+- Packaged with `useLegacyPackaging = true` so Android 10+ extracts `libqemu.so` into the executable `nativeLibraryDir` (W^X compliant).
+
+## 3. Kotlin Host App & Host ↔ Guest Bridges (`android-app/`)
+
+- **`EmulatorService.kt`** — Foreground service managing `libqemu.so`, live host Wi-Fi/Mobile Data DNS synchronization (`ConnectivityManager.NetworkCallback` → `<filesDir>/resolv.conf`), and per-flavor loopback ports.
+- **`VncClient.kt` + `EmulatorView.kt`** — Pure-Kotlin RFB 3.8 client with off-UI-thread pointer/key writer (`MiniDroidVncWriter`), aspect-ratio-preserving rendering, soft keyboard IME bridge, and instant PNG framebuffer capture.
+- **`QemudServer.kt` + `VirtualModemServer.kt`** — Multiplexes Android's `qemud` (`/dev/ttyS1`, `android.qemud=ttyS1`) for:
+  - `gsm`: Virtual 3G AT modem (`AT+CGACT`, `AT+CGDCONT`, `%CTZV` NITZ clock sync)
+  - `sensors`: Live host Accelerometer, Magnetic Field, and Orientation via `SensorManager` (with persistent orientation lock)
+  - `boot-properties` & `hw-control`
+- **`AudioPlaybackServer.kt`** — Streams raw 44.1 kHz stereo PCM from `goldfish_audio` directly into Android's `AudioTrack`.
+- **`AdbClient.kt` + `SharedStorageActivity.kt` + `SharedHttpServer.kt`** — Pure-Kotlin ADB smart-socket & `SYNC` client for two-way `/sdcard/Shared` file transfer, staged APK installation (`/data/local/tmp/` + `chmod 644` + `pm install -r`), in-app Logcat, and local HTTP file browser (`http://10.0.2.2:<port>/`).
+- **`ImageInstaller.kt` + `Fat32Formatter.kt`** — Versioned ROM extraction (`GUEST_ROM_VERSION`) and pure-Kotlin sparse FAT32 formatter (256 MB – 2 GB in milliseconds).
+
+## 4. Per-Flavor Port Allocation (`GuestProfile.kt`)
+
+Each Gradle product flavor defines a unique `GUEST_PORT_OFFSET` so multiple flavors can be installed and even run side-by-side without localhost port collisions:
+
+| Flavor | Package ID | Offset | VNC | ADB | QEMUD | Audio | HTTP |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `donut` (1.6) | `id.neotica.minidroid.donut` | `0` | `5901` (`:1`) | `15555` | `15556` | `15558` | `18080` |
+| `froyo` (2.2) | `id.neotica.minidroid.froyo` | `10` | `5911` (`:11`) | `15565` | `15566` | `15568` | `18090` |
+| `honeycomb` (3.2) | `id.neotica.minidroid.honeycomb` | `20` | `5921` (`:21`) | `15575` | `15576` | `15578` | `18100` |
+
+## 5. ROM Customization (`scripts/inject-system-apk.py`)
+
+Directly modifies stock YAFFS2 `system.img` (2048 + 64 B OOB, 64-page erase-block aligned) without unpacking/repacking the entire filesystem:
+1. Appends `HoloMarket.apk` into `/system/app/HoloMarket.apk` (`0644 root:root`).
+2. Patches `/system/build.prop` to default `ro.product.locale.language=en` and `ro.product.locale.region=US`.
+3. Appends a one-time first-boot hook to `/system/etc/init.goldfish.sh` that initializes English locale (`persist.sys.language=en`, `persist.sys.country=US`) and pins HoloMarket next to Browser in `launcher.db`.
