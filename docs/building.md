@@ -38,9 +38,11 @@ This downloads QEMU 11.1.3 (if not already present), applies the Goldfish board 
 ## 2. Build a Flavor APK
 
 ```bash
-./scripts/build-apk.sh donut     # Android 1.6 -> id.neotica.minidroid.donut
-./scripts/build-apk.sh froyo     # Android 2.2 -> id.neotica.minidroid.froyo
-./scripts/build-apk.sh honeycomb # Android 3.2 -> id.neotica.minidroid.honeycomb
+./scripts/build-apk.sh donut       # Android 1.6 -> id.neotica.minidroid.donut
+./scripts/build-apk.sh froyo       # Android 2.2 -> id.neotica.minidroid.froyo
+./scripts/build-apk.sh gingerbread # Android 2.3 -> id.neotica.minidroid.gingerbread
+./scripts/build-apk.sh honeycomb   # Android 3.2 -> id.neotica.minidroid.honeycomb
+./scripts/build-apk.sh ics         # Android 4.0 -> id.neotica.minidroid.ics
 ```
 
 `scripts/build-apk.sh` automatically invokes `scripts/prepare-rom.sh <flavor>` if that flavor's ROM images aren't packed yet (downloading Google's official SDK image + latest `neotica/HoloMarket` release APK and injecting HoloMarket into `system.img`).

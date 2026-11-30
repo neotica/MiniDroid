@@ -11,8 +11,8 @@ android {
         applicationId = "id.neotica.minidroid"
         minSdk = 28
         targetSdk = 34
-        versionCode = 15
-        versionName = "0.2.5"
+        versionCode = 16
+        versionName = "0.2.6"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -32,6 +32,7 @@ android {
             buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 1.6\"")
             buildConfigField("String", "GUEST_OS_NAME", "\"Android 1.6\"")
             buildConfigField("int", "GUEST_API_LEVEL", "4")
+            buildConfigField("String", "GUEST_CPU", "\"arm926\"")
             buildConfigField("int", "GUEST_RAM_MB", "128")
             buildConfigField("int", "GUEST_WIDTH", "320")
             buildConfigField("int", "GUEST_HEIGHT", "480")
@@ -51,11 +52,32 @@ android {
             buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 2.2\"")
             buildConfigField("String", "GUEST_OS_NAME", "\"Android 2.2\"")
             buildConfigField("int", "GUEST_API_LEVEL", "8")
+            buildConfigField("String", "GUEST_CPU", "\"arm926\"")
             buildConfigField("int", "GUEST_RAM_MB", "256")
             buildConfigField("int", "GUEST_WIDTH", "320")
             buildConfigField("int", "GUEST_HEIGHT", "480")
             buildConfigField("int", "GUEST_ROM_VERSION", "2")
             buildConfigField("int", "GUEST_PORT_OFFSET", "10")
+            buildConfigField(
+                "String",
+                "GUEST_KERNEL_APPEND",
+                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+            )
+        }
+
+        create("gingerbread") {
+            dimension = "guest"
+            applicationIdSuffix = ".gingerbread"
+            manifestPlaceholders["appLabel"] = "MiniDroid 2.3"
+            buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 2.3\"")
+            buildConfigField("String", "GUEST_OS_NAME", "\"Android 2.3\"")
+            buildConfigField("int", "GUEST_API_LEVEL", "10")
+            buildConfigField("String", "GUEST_CPU", "\"arm926\"")
+            buildConfigField("int", "GUEST_RAM_MB", "256")
+            buildConfigField("int", "GUEST_WIDTH", "320")
+            buildConfigField("int", "GUEST_HEIGHT", "480")
+            buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "30")
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
@@ -70,6 +92,7 @@ android {
             buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 3.2\"")
             buildConfigField("String", "GUEST_OS_NAME", "\"Android 3.2\"")
             buildConfigField("int", "GUEST_API_LEVEL", "13")
+            buildConfigField("String", "GUEST_CPU", "\"arm926\"")
             buildConfigField("int", "GUEST_RAM_MB", "512")
             buildConfigField("int", "GUEST_WIDTH", "1024")
             buildConfigField("int", "GUEST_HEIGHT", "600")
@@ -82,29 +105,25 @@ android {
             )
         }
 
-        /*
-         * Template for adding another Android guest flavor (place its ROM images in
-         * app/src/gingerbread/assets/images/ and run `./gradlew assembleGingerbreadDebug`):
-         *
-         * create("gingerbread") {
-         *     dimension = "guest"
-         *     applicationIdSuffix = ".gingerbread"
-         *     manifestPlaceholders["appLabel"] = "MiniDroid 2.3"
-         *     buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 2.3\"")
-         *     buildConfigField("String", "GUEST_OS_NAME", "\"Android 2.3\"")
-         *     buildConfigField("int", "GUEST_API_LEVEL", "10")
-         *     buildConfigField("int", "GUEST_RAM_MB", "256")
-         *     buildConfigField("int", "GUEST_WIDTH", "320")
-         *     buildConfigField("int", "GUEST_HEIGHT", "480")
-         *     buildConfigField("int", "GUEST_ROM_VERSION", "1")
-         *     buildConfigField("int", "GUEST_PORT_OFFSET", "20")
-         *     buildConfigField(
-         *         "String",
-         *         "GUEST_KERNEL_APPEND",
-         *         "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
-         *     )
-         * }
-         */
+        create("ics") {
+            dimension = "guest"
+            applicationIdSuffix = ".ics"
+            manifestPlaceholders["appLabel"] = "MiniDroid 4.0"
+            buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 4.0\"")
+            buildConfigField("String", "GUEST_OS_NAME", "\"Android 4.0\"")
+            buildConfigField("int", "GUEST_API_LEVEL", "15")
+            buildConfigField("String", "GUEST_CPU", "\"cortex-a8\"")
+            buildConfigField("int", "GUEST_RAM_MB", "512")
+            buildConfigField("int", "GUEST_WIDTH", "480")
+            buildConfigField("int", "GUEST_HEIGHT", "800")
+            buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "40")
+            buildConfigField(
+                "String",
+                "GUEST_KERNEL_APPEND",
+                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1 qemu.gles=0\""
+            )
+        }
     }
 
     val keystorePath = System.getenv("MINIDROID_KEYSTORE_PATH")

@@ -185,6 +185,7 @@ class EmulatorService : Service() {
                 qemuBin.absolutePath,
                 "-L", filesDir.absolutePath,
                 "-M", machineArg,
+                "-cpu", GuestProfile.cpu,
                 "-m", "${GuestProfile.ramMb}M",
                 "-kernel", ImageInstaller.kernelFile(this).absolutePath,
                 "-initrd", ImageInstaller.ramdiskFile(this).absolutePath,

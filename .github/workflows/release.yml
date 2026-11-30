@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [ donut, froyo, honeycomb ]
+        flavor: [ donut, froyo, gingerbread, honeycomb, ics ]
 
     steps:
       - name: Checkout repository

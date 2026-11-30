@@ -1,6 +1,6 @@
 # MiniDroid
 
-Run classic 32-bit Android (**Donut 1.6**, **Froyo 2.2**, and **Honeycomb 3.2**) natively on modern 64-bit Android phones (`arm64-v8a`, Android 9+) — including newer 64-bit-only chips that dropped 32-bit ARM support.
+Run classic 32-bit Android (**Donut 1.6**, **Froyo 2.2**, **Gingerbread 2.3**, **Honeycomb 3.2**, and **Ice Cream Sandwich 4.0**) natively on modern 64-bit Android phones (`arm64-v8a`, Android 9+) — including newer 64-bit-only chips that dropped 32-bit ARM support.
 
 Powered by a custom **QEMU 11.1.3** Goldfish ARM engine packaged as a self-contained Android app.
 
@@ -10,11 +10,13 @@ Powered by a custom **QEMU 11.1.3** Goldfish ARM engine packaged as a self-conta
 
 Each Android version builds as its own standalone APK with a separate package ID and port range, so you can install and run them side-by-side:
 
-| Flavor | Guest OS | Package ID | RAM | Display |
-| --- | --- | --- | ---: | --- |
-| **MiniDroid 1.6** | Android 1.6 (Donut, API 4) | `id.neotica.minidroid.donut` | 128 MB | 320×480 |
-| **MiniDroid 2.2** | Android 2.2 (Froyo, API 8) | `id.neotica.minidroid.froyo` | 256 MB | 320×480 |
-| **MiniDroid 3.2** | Android 3.2 (Honeycomb, API 13) | `id.neotica.minidroid.honeycomb` | 512 MB | 1024×600 |
+| Flavor | Guest OS | Package ID | CPU / RAM | Display |
+| --- | --- | --- | --- | --- |
+| **MiniDroid 1.6** | Android 1.6 (Donut, API 4) | `id.neotica.minidroid.donut` | ARMv5 / 128 MB | 320×480 |
+| **MiniDroid 2.2** | Android 2.2 (Froyo, API 8) | `id.neotica.minidroid.froyo` | ARMv5 / 256 MB | 320×480 |
+| **MiniDroid 2.3** | Android 2.3.3 (Gingerbread, API 10) | `id.neotica.minidroid.gingerbread` | ARMv5 / 256 MB | 320×480 |
+| **MiniDroid 3.2** | Android 3.2 (Honeycomb, API 13) | `id.neotica.minidroid.honeycomb` | ARMv5 / 512 MB | 1024×600 |
+| **MiniDroid 4.0** | Android 4.0.3 (ICS, API 15) | `id.neotica.minidroid.ics` | ARMv7 (`cortex-a8`) / 512 MB | 480×800 |
 
 ## Features
 

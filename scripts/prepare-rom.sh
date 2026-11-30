@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Fetches official Android SDK emulator images for a MiniDroid flavor (donut | froyo),
-# fetches the latest neotica/HoloMarket APK, injects it into /system/app/HoloMarket.apk
-# with a Home screen shortcut, and packs compressed images into
-# android-app/app/src/<flavor>/assets/images/.
+# Fetches official Android SDK emulator images for a MiniDroid flavor
+# (donut | froyo | gingerbread | honeycomb | ics), fetches the latest
+# neotica/HoloMarket APK, injects it into /system/app/HoloMarket.apk with
+# English default locale & Home screen shortcut, and packs compressed images
+# into android-app/app/src/<flavor>/assets/images/.
 #
 # Usage:
 #   ./scripts/prepare-rom.sh donut
 #   ./scripts/prepare-rom.sh froyo
+#   ./scripts/prepare-rom.sh gingerbread
+#   ./scripts/prepare-rom.sh honeycomb
+#   ./scripts/prepare-rom.sh ics
 
 FLAVOR="${1:-donut}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
@@ -17,24 +21,49 @@ ASSETS="$ROOT/android-app/app/src/$FLAVOR/assets/images"
 HOLOMARKET_REPO="${HOLOMARKET_REPO:-neotica/HoloMarket}"
 HOLOMARKET_TAG="${HOLOMARKET_TAG:-latest}"
 
+SDK_URLS=()
 case "$FLAVOR" in
     donut)
-        SDK_URL="https://dl.google.com/android/repository/android-1.6_r03-linux.zip"
+        SDK_URLS=(
+            "https://dl.google.com/android/repository/android-1.6_r03-linux.zip"
+        )
         SDK_ZIP="$IMG/android-1.6_r03-linux.zip"
         DEFAULT_SCREEN=1
         ;;
     froyo)
-        SDK_URL="https://dl.google.com/android/repository/android-2.2_r03-linux.zip"
+        SDK_URLS=(
+            "https://dl.google.com/android/repository/android-2.2_r03-linux.zip"
+            "https://dl.google.com/android/repository/android-2.2_r02-linux.zip"
+        )
         SDK_ZIP="$IMG/android-2.2_r03-linux.zip"
         DEFAULT_SCREEN=2
         ;;
+    gingerbread)
+        SDK_URLS=(
+            "https://dl.google.com/android/repository/android-2.3.3_r02-linux.zip"
+            "https://dl.google.com/android/repository/android-2.3.3_r01-linux.zip"
+        )
+        SDK_ZIP="$IMG/android-2.3.3_r02-linux.zip"
+        DEFAULT_SCREEN=2
+        ;;
     honeycomb)
-        SDK_URL="https://dl.google.com/android/repository/android-3.2_r01-linux.zip"
+        SDK_URLS=(
+            "https://dl.google.com/android/repository/android-3.2_r01-linux.zip"
+            "https://dl.google.com/android/repository/android-3.2_r01.zip"
+        )
         SDK_ZIP="$IMG/android-3.2_r01-linux.zip"
         DEFAULT_SCREEN=2
         ;;
+    ics)
+        SDK_URLS=(
+            "https://dl.google.com/android/repository/sys-img/android/sysimg_armv7a-15_r02.zip"
+            "https://dl.google.com/android/repository/sys-img/android/sysimg_armv7a-15_r03.zip"
+        )
+        SDK_ZIP="$IMG/sysimg_armv7a-15.zip"
+        DEFAULT_SCREEN=2
+        ;;
     *)
-        echo "Unsupported flavor: $FLAVOR (supported: donut, froyo, honeycomb)" >&2
+        echo "Unsupported flavor: $FLAVOR (supported: donut, froyo, gingerbread, honeycomb, ics)" >&2
         exit 1
         ;;
 esac
@@ -44,12 +73,24 @@ mkdir -p "$IMG" "$ASSETS"
 # 1. Fetch official Android SDK emulator images
 if [ ! -f "$IMG/system-stock.img" ] || [ ! -f "$IMG/kernel-qemu" ] || [ ! -f "$IMG/ramdisk.img" ] || [ ! -f "$IMG/userdata.img" ]; then
     if [ ! -f "$SDK_ZIP" ]; then
-        echo "=== Downloading $FLAVOR SDK image ($SDK_URL) ==="
-        curl -fSL -o "$SDK_ZIP.tmp" "$SDK_URL"
-        mv "$SDK_ZIP.tmp" "$SDK_ZIP"
+        downloaded=0
+        for url in "${SDK_URLS[@]}"; do
+            echo "=== Downloading $FLAVOR SDK image ($url) ==="
+            if curl -fSL -o "$SDK_ZIP.tmp" "$url"; then
+                mv "$SDK_ZIP.tmp" "$SDK_ZIP"
+                downloaded=1
+                break
+            fi
+            rm -f "$SDK_ZIP.tmp"
+        done
+        if [ "$downloaded" -ne 1 ]; then
+            echo "Failed to download SDK archive for flavor: $FLAVOR" >&2
+            exit 1
+        fi
     fi
     echo "=== Extracting stock $FLAVOR images ==="
-    unzip -oj "$SDK_ZIP" "*/images/kernel-qemu" "*/images/ramdisk.img" "*/images/system.img" "*/images/userdata.img" -d "$IMG"
+    # Matches both */images/* (API 4-13 platform zips) and armeabi-v7a/* (API 15+ sysimg zips)
+    unzip -oj "$SDK_ZIP" "*/kernel-qemu" "*/ramdisk.img" "*/system.img" "*/userdata.img" -d "$IMG"
     cp "$IMG/system.img" "$IMG/system-stock.img"
 fi
 
@@ -88,14 +129,20 @@ print(apks[0]["name"])
     mv "$APK_PATH.tmp" "$APK_PATH"
 fi
 
-# 3. Inject HoloMarket into /system/app/HoloMarket.apk + Home screen shortcut
-echo "=== Baking HoloMarket into $FLAVOR system.img (default screen=$DEFAULT_SCREEN) ==="
-python3 "$ROOT/scripts/inject-system-apk.py" \
-    "$IMG/system-stock.img" \
-    "$APK_PATH" \
-    "$IMG/system.img" \
-    HoloMarket.apk \
-    --screen "$DEFAULT_SCREEN"
+# 3. Inject HoloMarket + English locale + Home shortcut into YAFFS2 system.img
+SYS_BYTES="$(wc -c < "$IMG/system-stock.img" | tr -d ' ')"
+if [ $((SYS_BYTES % 2112)) -eq 0 ]; then
+    echo "=== Baking HoloMarket into $FLAVOR YAFFS2 system.img ($SYS_BYTES bytes, screen=$DEFAULT_SCREEN) ==="
+    python3 "$ROOT/scripts/inject-system-apk.py" \
+        "$IMG/system-stock.img" \
+        "$APK_PATH" \
+        "$IMG/system.img" \
+        HoloMarket.apk \
+        --screen "$DEFAULT_SCREEN"
+else
+    echo "=== Warning: $FLAVOR system.img ($SYS_BYTES bytes) is not 2048+64B YAFFS2; using stock system.img ==="
+    cp "$IMG/system-stock.img" "$IMG/system.img"
+fi
 
 # 4. Pack into flavor assets
 echo "=== Packing $FLAVOR assets into $ASSETS ==="
