@@ -11,8 +11,8 @@ android {
         applicationId = "id.neotica.minidroid"
         minSdk = 28
         targetSdk = 34
-        versionCode = 12
-        versionName = "0.2.2"
+        versionCode = 13
+        versionName = "0.2.3"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -36,6 +36,7 @@ android {
             buildConfigField("int", "GUEST_WIDTH", "320")
             buildConfigField("int", "GUEST_HEIGHT", "480")
             buildConfigField("int", "GUEST_ROM_VERSION", "3")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "0")
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
@@ -54,6 +55,7 @@ android {
             buildConfigField("int", "GUEST_WIDTH", "320")
             buildConfigField("int", "GUEST_HEIGHT", "480")
             buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "10")
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
@@ -76,6 +78,7 @@ android {
          *     buildConfigField("int", "GUEST_WIDTH", "320")
          *     buildConfigField("int", "GUEST_HEIGHT", "480")
          *     buildConfigField("int", "GUEST_ROM_VERSION", "1")
+         *     buildConfigField("int", "GUEST_PORT_OFFSET", "20")
          *     buildConfigField(
          *         "String",
          *         "GUEST_KERNEL_APPEND",

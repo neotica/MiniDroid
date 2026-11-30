@@ -20,11 +20,12 @@ import kotlin.concurrent.thread
 class EmulatorService : Service() {
 
     companion object {
-        const val VNC_PORT = 5901
-        const val ADB_PORT = 15555
-        const val QEMUD_PORT = 15556
-        const val MODEM_PORT = QEMUD_PORT
-        const val AUDIO_PORT = 15558
+        val VNC_DISPLAY: Int get() = 1 + GuestProfile.portOffset
+        val VNC_PORT: Int get() = 5900 + VNC_DISPLAY
+        val ADB_PORT: Int get() = 15555 + GuestProfile.portOffset
+        val QEMUD_PORT: Int get() = 15556 + GuestProfile.portOffset
+        val MODEM_PORT: Int get() = QEMUD_PORT
+        val AUDIO_PORT: Int get() = 15558 + GuestProfile.portOffset
 
         const val ACTION_START = "${BuildConfig.APPLICATION_ID}.START"
         const val ACTION_STOP = "${BuildConfig.APPLICATION_ID}.STOP"
@@ -192,7 +193,7 @@ class EmulatorService : Service() {
                 "-chardev", "socket,id=audio0,host=127.0.0.1,port=$AUDIO_PORT",
                 "-serial", "file:${bootLog.absolutePath}",
                 "-serial", "tcp:127.0.0.1:$QEMUD_PORT",
-                "-vnc", "127.0.0.1:1",
+                "-vnc", "127.0.0.1:$VNC_DISPLAY",
                 "-display", "none"
             )
 

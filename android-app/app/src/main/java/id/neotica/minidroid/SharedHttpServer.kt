@@ -26,7 +26,7 @@ class SharedHttpServer(
     private val port: Int = PORT
 ) {
     companion object {
-        const val PORT = 18080
+        val PORT: Int get() = 18080 + GuestProfile.portOffset
         const val PREFS = "minidroid_prefs"
         const val KEY_SHARED_TREE_URI = "shared_tree_uri"
     }

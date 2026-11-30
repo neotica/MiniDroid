@@ -67,13 +67,13 @@ class MainActivity : AppCompatActivity() {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.parseColor("#1A1E24"))
-            setPadding(16, 14, 12, 14)
+            setPadding(dp(10), dp(8), dp(8), dp(8))
         }
 
         val titleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titleCol.addView(TextView(this).apply {
             text = GuestProfile.appTitle
-            textSize = 14f
+            textSize = 14.5f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#9CCC65"))
             maxLines = 1
@@ -91,7 +91,7 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(
             titleCol,
             LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginEnd = 8
+                marginEnd = dp(6)
             }
         )
         topBar.addView(
@@ -99,7 +99,7 @@ class MainActivity : AppCompatActivity() {
                 showLogcatDialog()
             },
             LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = 8
+                marginEnd = dp(6)
             }
         )
         topBar.addView(
@@ -107,10 +107,18 @@ class MainActivity : AppCompatActivity() {
                 startActivity(Intent(this, SharedStorageActivity::class.java))
             },
             LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
-                marginEnd = 8
+                marginEnd = dp(6)
             }
         )
-        topBar.addView(makeTopButton("⋮", "#2B313B") { showPowerMenu() })
+        topBar.addView(
+            makeTopButton("⋮", "#2B313B") { showPowerMenu() }.apply {
+                textSize = 18f
+                setTypeface(null, Typeface.BOLD)
+                minWidth = dp(44)
+                minimumWidth = dp(44)
+                setPadding(dp(12), dp(6), dp(12), dp(6))
+            }
+        )
         root.addView(topBar)
 
         // Center Android 1.6 live screen
@@ -596,14 +604,14 @@ class MainActivity : AppCompatActivity() {
     private fun makeTopButton(label: String, bgHex: String, onClick: () -> Unit) = Button(this).apply {
         text = label
         isAllCaps = false
-        textSize = 11.5f
+        textSize = 13f
         setTextColor(Color.WHITE)
         setBackgroundColor(Color.parseColor(bgHex))
-        setPadding(14, 10, 14, 10)
+        setPadding(dp(10), dp(8), dp(10), dp(8))
         minWidth = 0
         minimumWidth = 0
-        minHeight = 0
-        minimumHeight = 0
+        minHeight = dp(40)
+        minimumHeight = dp(40)
         setOnClickListener { onClick() }
     }
 
