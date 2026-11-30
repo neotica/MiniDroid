@@ -23,12 +23,29 @@ HOLOMARKET_TAG="${HOLOMARKET_TAG:-latest}"
 
 SDK_URLS=()
 case "$FLAVOR" in
+    cupcake)
+        SDK_URLS=(
+            "https://dl.google.com/android/repository/android-1.5_r04-linux.zip"
+            "https://dl.google.com/android/repository/android-1.5_r03-linux.zip"
+        )
+        SDK_ZIP="$IMG/android-1.5_r04-linux.zip"
+        DEFAULT_SCREEN=1
+        ;;
     donut)
         SDK_URLS=(
             "https://dl.google.com/android/repository/android-1.6_r03-linux.zip"
         )
         SDK_ZIP="$IMG/android-1.6_r03-linux.zip"
         DEFAULT_SCREEN=1
+        ;;
+    eclair)
+        SDK_URLS=(
+            "https://dl.google.com/android/repository/android-2.1_r03-linux.zip"
+            "https://dl.google.com/android/repository/android-2.1_r02-linux.zip"
+            "https://dl.google.com/android/repository/android-2.1_r03.zip"
+        )
+        SDK_ZIP="$IMG/android-2.1_r03-linux.zip"
+        DEFAULT_SCREEN=2
         ;;
     froyo)
         SDK_URLS=(
@@ -63,7 +80,7 @@ case "$FLAVOR" in
         DEFAULT_SCREEN=2
         ;;
     *)
-        echo "Unsupported flavor: $FLAVOR (supported: donut, froyo, gingerbread, honeycomb, ics)" >&2
+        echo "Unsupported flavor: $FLAVOR (supported: cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics)" >&2
         exit 1
         ;;
 esac

@@ -88,10 +88,14 @@ class VncClient(
     }
 
     fun tapKey(keysym: Int) {
+        holdKey(keysym, 45L)
+    }
+
+    fun holdKey(keysym: Int, holdMs: Long = 750L) {
         val exec = writer ?: return
         try {
             exec.execute { writeKeyNow(keysym, true) }
-            exec.schedule({ writeKeyNow(keysym, false) }, 45L, TimeUnit.MILLISECONDS)
+            exec.schedule({ writeKeyNow(keysym, false) }, holdMs, TimeUnit.MILLISECONDS)
         } catch (_: Exception) {
         }
     }

@@ -46,10 +46,12 @@ Each Gradle product flavor defines a unique `GUEST_PORT_OFFSET` so multiple flav
 
 | Flavor | Package ID | CPU | Offset | VNC | ADB | QEMUD | Audio | HTTP |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `cupcake` (1.5) | `id.neotica.minidroid.cupcake` | `arm926` | `50` | `5951` (`:51`) | `15605` | `15606` | `15608` | `18130` |
 | `donut` (1.6) | `id.neotica.minidroid.donut` | `arm926` | `0` | `5901` (`:1`) | `15555` | `15556` | `15558` | `18080` |
+| `eclair` (2.1) | `id.neotica.minidroid.eclair` | `arm926` | `60` | `5961` (`:61`) | `15615` | `15616` | `15618` | `18140` |
 | `froyo` (2.2) | `id.neotica.minidroid.froyo` | `arm926` | `10` | `5911` (`:11`) | `15565` | `15566` | `15568` | `18090` |
-| `honeycomb` (3.2) | `id.neotica.minidroid.honeycomb` | `arm926` | `20` | `5921` (`:21`) | `15575` | `15576` | `15578` | `18100` |
 | `gingerbread` (2.3) | `id.neotica.minidroid.gingerbread` | `arm926` | `30` | `5931` (`:31`) | `15585` | `15586` | `15588` | `18110` |
+| `honeycomb` (3.2) | `id.neotica.minidroid.honeycomb` | `arm926` | `20` | `5921` (`:21`) | `15575` | `15576` | `15578` | `18100` |
 | `ics` (4.0) | `id.neotica.minidroid.ics` | `cortex-a8` | `40` | `5941` (`:41`) | `15595` | `15596` | `15598` | `18120` |
 
 ## 5. ROM Customization (`scripts/inject-system-apk.py`)

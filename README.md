@@ -1,6 +1,6 @@
 # MiniDroid
 
-Run classic 32-bit Android (**Donut 1.6**, **Froyo 2.2**, **Gingerbread 2.3**, **Honeycomb 3.2**, and **Ice Cream Sandwich 4.0**) natively on modern 64-bit Android phones (`arm64-v8a`, Android 9+) — including newer 64-bit-only chips that dropped 32-bit ARM support.
+Run classic 32-bit Android (**Cupcake 1.5**, **Donut 1.6**, **Eclair 2.1**, **Froyo 2.2**, **Gingerbread 2.3**, **Honeycomb 3.2**, and **Ice Cream Sandwich 4.0**) natively on modern 64-bit Android phones (`arm64-v8a`, Android 9+) — including newer 64-bit-only chips that dropped 32-bit ARM support.
 
 Powered by a custom **QEMU 11.1.3** Goldfish ARM engine packaged as a self-contained Android app.
 
@@ -12,7 +12,9 @@ Each Android version builds as its own standalone APK with a separate package ID
 
 | Flavor | Guest OS | Package ID | CPU / RAM | Display |
 | --- | --- | --- | --- | --- |
+| **MiniDroid 1.5** | Android 1.5 (Cupcake, API 3) | `id.neotica.minidroid.cupcake` | ARMv5 / 128 MB | 320×480 |
 | **MiniDroid 1.6** | Android 1.6 (Donut, API 4) | `id.neotica.minidroid.donut` | ARMv5 / 128 MB | 320×480 |
+| **MiniDroid 2.1** | Android 2.1 (Eclair, API 7) | `id.neotica.minidroid.eclair` | ARMv5 / 256 MB | 320×480 |
 | **MiniDroid 2.2** | Android 2.2 (Froyo, API 8) | `id.neotica.minidroid.froyo` | ARMv5 / 256 MB | 320×480 |
 | **MiniDroid 2.3** | Android 2.3.3 (Gingerbread, API 10) | `id.neotica.minidroid.gingerbread` | ARMv5 / 256 MB | 320×480 |
 | **MiniDroid 3.2** | Android 3.2 (Honeycomb, API 13) | `id.neotica.minidroid.honeycomb` | ARMv5 / 512 MB | 1024×600 |
@@ -24,7 +26,7 @@ Each Android version builds as its own standalone APK with a separate package ID
 - **Full Hardware Emulation:** Live **3G internet** over your phone's Wi-Fi/Mobile Data, **44.1 kHz audio**, and **accelerometer/orientation sensors** (with an in-app rotation lock toggle).
 - **Expandable Storage:** `512 MB` internal `/data` storage + resizable **256 MB – 2 GB** virtual FAT32 `/sdcard` (`⋮` → *Storage / SD Card Size*).
 - **One-Tap APK Installer & Two-Way File Transfer:** Pick a shared folder on your phone, import & install `.apk` files directly into the guest OS, push/pull files live, or browse your shared folder from the guest Browser.
-- **Built-in Controls & Utilities:** Large classic **Back / Home / Menu** hardware keys right below the screen, **Fullscreen mode**, one-tap **PNG Screenshots** (saved to `Pictures/MiniDroid/`), and a live **Logcat** viewer.
+- **Built-in Controls & Utilities:** Large classic **Back / Home / Menu / Recent** hardware keys right below the screen, **Fullscreen mode** (exit with system Back or edge-swipe gesture), one-tap **PNG Screenshots** (saved to `Pictures/MiniDroid/`), and a live **Logcat** viewer.
 
 ## Download
 

@@ -11,8 +11,8 @@ android {
         applicationId = "id.neotica.minidroid"
         minSdk = 28
         targetSdk = 34
-        versionCode = 16
-        versionName = "0.2.6"
+        versionCode = 17
+        versionName = "0.2.7"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -25,6 +25,26 @@ android {
 
     flavorDimensions += "guest"
     productFlavors {
+        create("cupcake") {
+            dimension = "guest"
+            applicationIdSuffix = ".cupcake"
+            manifestPlaceholders["appLabel"] = "MiniDroid 1.5"
+            buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 1.5\"")
+            buildConfigField("String", "GUEST_OS_NAME", "\"Android 1.5\"")
+            buildConfigField("int", "GUEST_API_LEVEL", "3")
+            buildConfigField("String", "GUEST_CPU", "\"arm926\"")
+            buildConfigField("int", "GUEST_RAM_MB", "128")
+            buildConfigField("int", "GUEST_WIDTH", "320")
+            buildConfigField("int", "GUEST_HEIGHT", "480")
+            buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "50")
+            buildConfigField(
+                "String",
+                "GUEST_KERNEL_APPEND",
+                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+            )
+        }
+
         create("donut") {
             dimension = "guest"
             applicationIdSuffix = ".donut"
@@ -38,6 +58,26 @@ android {
             buildConfigField("int", "GUEST_HEIGHT", "480")
             buildConfigField("int", "GUEST_ROM_VERSION", "3")
             buildConfigField("int", "GUEST_PORT_OFFSET", "0")
+            buildConfigField(
+                "String",
+                "GUEST_KERNEL_APPEND",
+                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+            )
+        }
+
+        create("eclair") {
+            dimension = "guest"
+            applicationIdSuffix = ".eclair"
+            manifestPlaceholders["appLabel"] = "MiniDroid 2.1"
+            buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 2.1\"")
+            buildConfigField("String", "GUEST_OS_NAME", "\"Android 2.1\"")
+            buildConfigField("int", "GUEST_API_LEVEL", "7")
+            buildConfigField("String", "GUEST_CPU", "\"arm926\"")
+            buildConfigField("int", "GUEST_RAM_MB", "256")
+            buildConfigField("int", "GUEST_WIDTH", "320")
+            buildConfigField("int", "GUEST_HEIGHT", "480")
+            buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "60")
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",

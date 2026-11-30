@@ -24,6 +24,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
@@ -48,7 +49,6 @@ class MainActivity : AppCompatActivity() {
     private lateinit var emulatorView: EmulatorView
     private lateinit var primaryNavBar: LinearLayout
     private lateinit var secondaryNavBar: LinearLayout
-    private lateinit var exitFullscreenBtn: Button
     private var isFullscreen = false
     private var vncClient: VncClient? = null
     private var adbPollerRunning = false
@@ -143,8 +143,8 @@ class MainActivity : AppCompatActivity() {
         )
 
         // Bottom controls container:
-        // Row 1 (right under the emulator screen): Back, Home, Menu (+ Exit Fullscreen when fullscreen)
-        // Row 2 (below Row 1): Search, Keys, Fullscreen toggle
+        // Row 1 (right under the emulator screen): Back, Home, Menu, Recent
+        // Row 2 (below Row 1): Search, Keys, Shot, Fullscreen toggle
         val bottomContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#1A1E24"))
@@ -155,23 +155,10 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(8), dp(8), dp(6))
         }
-        primaryNavBar.addView(makePrimaryNavButton("← Back") { vncClient?.tapKey(0xFF1B) }, primaryNavParams())  // Esc -> KEY_BACK
-        primaryNavBar.addView(makePrimaryNavButton("⌂ Home") { vncClient?.tapKey(0xFF50) }, primaryNavParams())  // Home -> KEY_HOME
-        primaryNavBar.addView(makePrimaryNavButton("☰ Menu") { vncClient?.tapKey(0xFFBE) }, primaryNavParams())  // F1 -> MENU (also unlocks!)
-        exitFullscreenBtn = makePrimaryNavButton("⛶ Exit", "#334155") {
-            setFullscreen(false)
-        }.apply {
-            visibility = View.GONE
-            textSize = 13.5f
-            setPadding(dp(14), dp(14), dp(14), dp(14))
-        }
-        primaryNavBar.addView(
-            exitFullscreenBtn,
-            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.MATCH_PARENT).apply {
-                marginStart = dp(4)
-                marginEnd = dp(4)
-            }
-        )
+        primaryNavBar.addView(makePrimaryNavButton("← Back") { vncClient?.tapKey(0xFF1B) }, primaryNavParams())   // Esc -> KEY_BACK
+        primaryNavBar.addView(makePrimaryNavButton("⌂ Home") { vncClient?.tapKey(0xFF50) }, primaryNavParams())   // Home -> KEY_HOME
+        primaryNavBar.addView(makePrimaryNavButton("☰ Menu") { vncClient?.tapKey(0xFFBE) }, primaryNavParams())   // F1 -> MENU (also unlocks!)
+        primaryNavBar.addView(makePrimaryNavButton("▢ Recent") { vncClient?.holdKey(0xFF50, 750L) }, primaryNavParams()) // Long-press Home -> Recent Apps
         bottomContainer.addView(primaryNavBar)
 
         secondaryNavBar = LinearLayout(this).apply {
@@ -189,8 +176,20 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(root)
 
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (isFullscreen) {
+                    setFullscreen(false)
+                } else {
+                    isEnabled = false
+                    onBackPressedDispatcher.onBackPressed()
+                    isEnabled = true
+                }
+            }
+        })
+
         val savedFullscreen = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_FULLSCREEN, false)
-        setFullscreen(savedFullscreen, persist = false)
+        setFullscreen(savedFullscreen, persist = false, showHint = savedFullscreen)
 
         EmulatorService.addStateListener(stateListener)
         if (!EmulatorService.isRunning) {
@@ -272,7 +271,7 @@ class MainActivity : AppCompatActivity() {
         imm?.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0)
     }
 
-    private fun setFullscreen(enabled: Boolean, persist: Boolean = true) {
+    private fun setFullscreen(enabled: Boolean, persist: Boolean = true, showHint: Boolean = true) {
         isFullscreen = enabled
         if (persist) {
             getSharedPreferences(PREFS, MODE_PRIVATE)
@@ -282,7 +281,6 @@ class MainActivity : AppCompatActivity() {
         }
         topBar.visibility = if (enabled) View.GONE else View.VISIBLE
         secondaryNavBar.visibility = if (enabled) View.GONE else View.VISIBLE
-        exitFullscreenBtn.visibility = if (enabled) View.VISIBLE else View.GONE
 
         val lp = emulatorView.layoutParams as? LinearLayout.LayoutParams
         if (lp != null) {
@@ -292,6 +290,13 @@ class MainActivity : AppCompatActivity() {
         }
         if (enabled) {
             primaryNavBar.setPadding(dp(6), dp(6), dp(6), dp(8))
+            if (showHint) {
+                Toast.makeText(
+                    this,
+                    "Fullscreen ON — navigate back (Back button or swipe from edge) to exit",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
         } else {
             primaryNavBar.setPadding(dp(8), dp(8), dp(8), dp(6))
         }
@@ -671,11 +676,12 @@ class MainActivity : AppCompatActivity() {
     ) = Button(this).apply {
         text = label
         isAllCaps = false
-        textSize = 16f
+        textSize = 14f
+        maxLines = 1
         setTypeface(null, Typeface.BOLD)
         setTextColor(Color.parseColor("#F3F6FA"))
         setBackgroundColor(Color.parseColor(bgHex))
-        setPadding(dp(8), dp(14), dp(8), dp(14))
+        setPadding(dp(4), dp(14), dp(4), dp(14))
         minWidth = 0
         minimumWidth = 0
         minHeight = dp(56)
