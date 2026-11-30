@@ -2,11 +2,17 @@ package id.neotica.minidroid
 
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
+import android.media.MediaScannerConnection
+import android.os.Build
 import android.os.Bundle
+import android.os.Environment
+import android.provider.MediaStore
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.View
@@ -23,6 +29,11 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import java.io.File
+import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
@@ -170,7 +181,8 @@ class MainActivity : AppCompatActivity() {
         }
         secondaryNavBar.addView(makeNavButton("⌕ Search", "#20262E") { vncClient?.tapKey(0xFFC2) }, navParams()) // F5 -> KEY_SEARCH
         secondaryNavBar.addView(makeNavButton("⌨ Keys", "#20262E") { toggleSoftKeyboard() }, navParams())
-        secondaryNavBar.addView(makeNavButton("⛶ Fullscreen", "#20262E") { setFullscreen(true) }, navParams())
+        secondaryNavBar.addView(makeNavButton("📷 Shot", "#20262E") { takeScreenshot() }, navParams())
+        secondaryNavBar.addView(makeNavButton("⛶ Full", "#20262E") { setFullscreen(true) }, navParams())
         bottomContainer.addView(secondaryNavBar)
 
         root.addView(bottomContainer)
@@ -313,10 +325,71 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun takeScreenshot() {
+        val bmp = emulatorView.captureFramebuffer()
+        val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
+        val fileName = "MiniDroid_${GuestProfile.flavorName}_$stamp.png"
+
+        thread(name = "TakeScreenshot", isDaemon = true) {
+            try {
+                val savedLocation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val values = ContentValues().apply {
+                        put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                        put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                        put(
+                            MediaStore.Images.Media.RELATIVE_PATH,
+                            "${Environment.DIRECTORY_PICTURES}/MiniDroid"
+                        )
+                        put(MediaStore.Images.Media.IS_PENDING, 1)
+                    }
+                    val uri = contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                        ?: throw IllegalStateException("MediaStore insert failed")
+                    try {
+                        contentResolver.openOutputStream(uri)?.use { out ->
+                            if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                                throw IllegalStateException("PNG encode failed")
+                            }
+                        } ?: throw IllegalStateException("Cannot open screenshot output stream")
+                        val done = ContentValues().apply { put(MediaStore.Images.Media.IS_PENDING, 0) }
+                        contentResolver.update(uri, done, null, null)
+                    } catch (e: Exception) {
+                        contentResolver.delete(uri, null, null)
+                        throw e
+                    }
+                    "Pictures/MiniDroid/$fileName"
+                } else {
+                    val dir = File(
+                        getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: ImageInstaller.defaultSharedDir(this),
+                        "MiniDroid"
+                    ).apply { mkdirs() }
+                    val outFile = File(dir, fileName)
+                    FileOutputStream(outFile).use { out ->
+                        if (!bmp.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                            throw IllegalStateException("PNG encode failed")
+                        }
+                    }
+                    MediaScannerConnection.scanFile(this, arrayOf(outFile.absolutePath), arrayOf("image/png"), null)
+                    outFile.absolutePath
+                }
+
+                runOnUiThread {
+                    Toast.makeText(this, "Screenshot saved: $savedLocation", Toast.LENGTH_LONG).show()
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    Toast.makeText(this, "Screenshot failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            } finally {
+                bmp.recycle()
+            }
+        }
+    }
+
     private fun showPowerMenu() {
         val portraitLocked = QemudServer.isPortraitLocked(this)
         val sdMb = ImageInstaller.getCurrentSdCardSizeMb(this)
         val items = arrayOf(
+            "Take Screenshot",
             if (isFullscreen) "Fullscreen: ON (Exit Fullscreen)" else "Fullscreen: OFF (Enter Fullscreen)",
             if (portraitLocked) "Auto-Rotation: OFF (Portrait Locked)" else "Auto-Rotation: ON (Lock Portrait)",
             "Storage / SD Card Size ($sdMb MB)",
@@ -334,8 +407,9 @@ class MainActivity : AppCompatActivity() {
             .setTitle("${GuestProfile.appTitle} Controls")
             .setItems(items) { _, which ->
                 when (which) {
-                    0 -> setFullscreen(!isFullscreen)
-                    1 -> {
+                    0 -> takeScreenshot()
+                    1 -> setFullscreen(!isFullscreen)
+                    2 -> {
                         val nextLocked = !portraitLocked
                         QemudServer.setPortraitLocked(this, nextLocked)
                         applyPortraitLock(nextLocked)
@@ -345,19 +419,19 @@ class MainActivity : AppCompatActivity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    2 -> showStorageDialog()
-                    3 -> showLogcatDialog()
-                    4 -> vncClient?.tapKey(0xFFC4) // F7 -> KEY_POWER
-                    5 -> vncClient?.tapKey(0xFFC6) // F9 -> KEY_VOLUMEUP
-                    6 -> vncClient?.tapKey(0xFFC5) // F8 -> KEY_VOLUMEDOWN
-                    7 -> vncClient?.tapKey(0xFFC3) // F6 -> KEY_CAMERA
-                    8 -> {
+                    3 -> showStorageDialog()
+                    4 -> showLogcatDialog()
+                    5 -> vncClient?.tapKey(0xFFC4) // F7 -> KEY_POWER
+                    6 -> vncClient?.tapKey(0xFFC6) // F9 -> KEY_VOLUMEUP
+                    7 -> vncClient?.tapKey(0xFFC5) // F8 -> KEY_VOLUMEDOWN
+                    8 -> vncClient?.tapKey(0xFFC3) // F6 -> KEY_CAMERA
+                    9 -> {
                         disconnectVnc()
                         EmulatorService.restartVm(this)
                     }
-                    9 -> showLogsDialog()
-                    10 -> confirmFactoryReset()
-                    11 -> {
+                    10 -> showLogsDialog()
+                    11 -> confirmFactoryReset()
+                    12 -> {
                         disconnectVnc()
                         EmulatorService.stopVm(this)
                         finish()

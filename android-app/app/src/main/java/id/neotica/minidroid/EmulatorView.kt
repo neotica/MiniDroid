@@ -62,6 +62,12 @@ class EmulatorView @JvmOverloads constructor(
         postInvalidateOnAnimation()
     }
 
+    fun captureFramebuffer(): Bitmap {
+        synchronized(bitmapLock) {
+            return bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        }
+    }
+
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
         super.onSizeChanged(w, h, oldw, oldh)
         updateDstRect(w, h)
