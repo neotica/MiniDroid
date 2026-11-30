@@ -19,6 +19,15 @@ PAGE_TOTAL = PAGE_DATA + PAGE_OOB
 
 def make_pin_hook(default_screen: int) -> str:
     return f"""
+# Default guest locale to English (US) on first boot (respects later user changes)
+if ls /data/misc/.locale_en_init >/dev/null 2>&1; then
+    :
+else
+    setprop persist.sys.language en
+    setprop persist.sys.country US
+    echo 1 > /data/misc/.locale_en_init
+fi
+
 # Pin built-in HoloMarket on stock Home screen next to Browser (or center screen {default_screen})
 if ls /data/misc/.holomarket_pinned >/dev/null 2>&1; then
     :
@@ -80,6 +89,7 @@ def scan_yaffs2(img: bytes):
     app_oid = None
     template_hdr = None
     init_sh_oid = None
+    build_prop_oid = None
     max_oid = 0
     max_seq = 0x1000
 
@@ -100,10 +110,12 @@ def scan_yaffs2(img: bytes):
                 template_hdr = bytearray(img[off : off + PAGE_DATA])
             elif obj_type == 1 and name == "init.goldfish.sh":
                 init_sh_oid = oid
+            elif obj_type == 1 and parent_id == 1 and name == "build.prop":
+                build_prop_oid = oid
 
     if app_oid is None or template_hdr is None:
         raise RuntimeError("Could not locate /app directory or template file header in YAFFS2 image")
-    return app_oid, template_hdr, init_sh_oid, max_oid, max_seq
+    return app_oid, template_hdr, init_sh_oid, build_prop_oid, max_oid, max_seq
 
 
 def pad_to_block_boundary(out: bytearray):
@@ -113,51 +125,87 @@ def pad_to_block_boundary(out: bytearray):
         out.extend(b"\xff" * ((64 - rem) * PAGE_TOTAL))
 
 
-def patch_init_goldfish_sh(out: bytearray, init_sh_oid: int, hook_text: str, new_seq: int):
+def read_yaffs2_file(out: bytearray, target_oid: int):
     n_pages = len(out) // PAGE_TOTAL
     hdr_page = None
     chunks = {}
     orig_size = 0
-
     for p in range(n_pages):
         off = p * PAGE_TOTAL
         seq, oid, cid, nbytes = struct.unpack_from("<IIII", out, off + PAGE_DATA)
-        if oid == init_sh_oid:
+        if oid == target_oid:
             if cid == 0 and nbytes == 0xFFFF:
                 hdr_page = p
                 orig_size = struct.unpack_from("<I", out, off + 0x124)[0]
             elif cid > 0:
-                chunks[cid] = (p, bytes(out[off : off + nbytes]))
-
+                chunks[cid] = bytes(out[off : off + nbytes])
     if hdr_page is None:
-        raise RuntimeError("Could not locate init.goldfish.sh header page")
+        return None, b""
+    return hdr_page, b"".join(chunks[k] for k in sorted(chunks))[:orig_size]
 
-    orig_script = b"".join(chunks[k][1] for k in sorted(chunks))[:orig_size]
-    if b".holomarket_pinned" in orig_script:
-        return
 
-    new_script = orig_script.rstrip(b"\n") + b"\n" + hook_text.encode("ascii")
+def write_yaffs2_file_update(out: bytearray, target_oid: int, hdr_page: int, new_data: bytes, new_seq: int):
     pad_to_block_boundary(out)
-
     hdr = bytearray(out[hdr_page * PAGE_TOTAL : hdr_page * PAGE_TOTAL + PAGE_DATA])
-    struct.pack_into("<I", hdr, 0x124, len(new_script))
+    struct.pack_into("<I", hdr, 0x124, len(new_data))
     hdr_oob = bytearray(PAGE_OOB)
-    struct.pack_into("<IIII", hdr_oob, 0, new_seq, init_sh_oid, 0, 0xFFFF)
+    struct.pack_into("<IIII", hdr_oob, 0, new_seq, target_oid, 0, 0xFFFF)
     out.extend(hdr)
     out.extend(hdr_oob)
 
     cid = 1
-    for off in range(0, len(new_script), PAGE_DATA):
-        piece = new_script[off : off + PAGE_DATA]
+    for off in range(0, len(new_data), PAGE_DATA):
+        piece = new_data[off : off + PAGE_DATA]
         page = bytearray(b"\xff" * PAGE_DATA)
         page[: len(piece)] = piece
         oob = bytearray(PAGE_OOB)
-        struct.pack_into("<IIII", oob, 0, new_seq, init_sh_oid, cid, len(piece))
+        struct.pack_into("<IIII", oob, 0, new_seq, target_oid, cid, len(piece))
         out.extend(page)
         out.extend(oob)
         cid += 1
 
-    print(f"Patched /system/etc/init.goldfish.sh ({orig_size} -> {len(new_script)} bytes, oid={init_sh_oid}, seq={hex(new_seq)})")
+
+def patch_build_prop_english(out: bytearray, build_prop_oid: int, new_seq: int):
+    hdr_page, orig = read_yaffs2_file(out, build_prop_oid)
+    if hdr_page is None:
+        return False
+    lines = orig.decode("utf-8", "replace").splitlines()
+    out_lines = []
+    saw_lang = False
+    saw_region = False
+    for line in lines:
+        if line.startswith("ro.product.locale.language="):
+            out_lines.append("ro.product.locale.language=en")
+            saw_lang = True
+        elif line.startswith("ro.product.locale.region="):
+            out_lines.append("ro.product.locale.region=US")
+            saw_region = True
+        else:
+            out_lines.append(line)
+    if not saw_lang:
+        out_lines.append("ro.product.locale.language=en")
+    if not saw_region:
+        out_lines.append("ro.product.locale.region=US")
+    new_bytes = ("\n".join(out_lines) + "\n").encode("utf-8")
+    if new_bytes == orig:
+        print(f"/system/build.prop already defaults to en_US (oid={build_prop_oid})")
+        return False
+    write_yaffs2_file_update(out, build_prop_oid, hdr_page, new_bytes, new_seq)
+    print(f"Patched /system/build.prop locale -> en_US ({len(orig)} -> {len(new_bytes)} bytes, oid={build_prop_oid}, seq={hex(new_seq)})")
+    return True
+
+
+def patch_init_goldfish_sh(out: bytearray, init_sh_oid: int, hook_text: str, new_seq: int):
+    hdr_page, orig_script = read_yaffs2_file(out, init_sh_oid)
+    if hdr_page is None:
+        raise RuntimeError("Could not locate init.goldfish.sh header page")
+
+    if b".holomarket_pinned" in orig_script:
+        return
+
+    new_script = orig_script.rstrip(b"\n") + b"\n" + hook_text.encode("ascii")
+    write_yaffs2_file_update(out, init_sh_oid, hdr_page, new_script, new_seq)
+    print(f"Patched /system/etc/init.goldfish.sh ({len(orig_script)} -> {len(new_script)} bytes, oid={init_sh_oid}, seq={hex(new_seq)})")
 
 
 def inject_apk(
@@ -173,7 +221,7 @@ def inject_apk(
         raise RuntimeError(f"Unexpected YAFFS2 image size (not multiple of {PAGE_TOTAL}): {len(img)}")
 
     apk = open(apk_path, "rb").read()
-    app_oid, hdr, init_sh_oid, max_oid, max_seq = scan_yaffs2(img)
+    app_oid, hdr, init_sh_oid, build_prop_oid, max_oid, max_seq = scan_yaffs2(img)
     new_oid = max_oid + 1
 
     name_bytes = target_name.encode("ascii")
@@ -189,7 +237,8 @@ def inject_apk(
 
     out = bytearray(img)
     pad_to_block_boundary(out)
-    apk_seq = max_seq + 1
+    next_seq = max_seq + 1
+    apk_seq = next_seq
 
     # Append header page (chunkId = 0, byteCount = 0xffff)
     hdr_oob = bytearray(PAGE_OOB)
@@ -209,8 +258,13 @@ def inject_apk(
         out.extend(oob)
         chunk_id += 1
 
+    next_seq += 1
+    if build_prop_oid is not None:
+        if patch_build_prop_english(out, build_prop_oid, next_seq):
+            next_seq += 1
+
     if pin_holomarket and init_sh_oid is not None:
-        patch_init_goldfish_sh(out, init_sh_oid, make_pin_hook(default_screen), apk_seq + 1)
+        patch_init_goldfish_sh(out, init_sh_oid, make_pin_hook(default_screen), next_seq)
 
     with open(out_img_path, "wb") as f:
         f.write(out)
