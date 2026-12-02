@@ -37,3 +37,7 @@ Grab the latest prebuilt APKs for `arm64-v8a` Android 9+ devices from the **[Git
 - **[Architecture & Virtual Hardware](docs/architecture.md)** — QEMU 11.1.3 Goldfish board, `libqemu.so` cross-compilation, QEMUD/VNC/ADB bridges, per-flavor ports, and YAFFS2 ROM patching.
 - **[Building From Scratch & CI/CD](docs/building.md)** — Compiling `libqemu.so` and flavor APKs on macOS/Linux, adding new Android flavors, and GitHub Actions release signing.
 - **[Rust Migration Plan (Draft)](docs/rust-migration-plan.md)** — Future plan for incrementally porting Goldfish devices to Rust.
+
+## License
+
+MiniDroid is licensed under the **GNU General Public License v2.0** — see [LICENSE](LICENSE) for full terms and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) for bundled upstream components (QEMU, AOSP Goldfish, libslirp, GLib, Pixman, etc.).
