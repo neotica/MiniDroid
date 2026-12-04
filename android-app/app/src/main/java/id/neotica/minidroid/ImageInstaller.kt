@@ -65,17 +65,19 @@ object ImageInstaller {
         copyAssetIfMissing(context, "$ASSET_DIR/kernel-qemu", kernelFile(context)) {
             onProgress("Extracting Linux 2.6.29 kernel...")
         }
-        copyAssetIfMissing(context, "$ASSET_DIR/ramdisk.img", ramdiskFile(context)) {
-            onProgress("Extracting ramdisk...")
-        }
         val storedRomVersion = try {
             romVersionFile(context).takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: 0
         } catch (_: Exception) {
             0
         }
+        val ramdisk = ramdiskFile(context)
         val sysFile = systemFile(context)
-        if (storedRomVersion < romVersion && sysFile.exists()) {
-            sysFile.delete()
+        if (storedRomVersion < romVersion) {
+            if (ramdisk.exists()) ramdisk.delete()
+            if (sysFile.exists()) sysFile.delete()
+        }
+        copyAssetIfMissing(context, "$ASSET_DIR/ramdisk.img", ramdisk) {
+            onProgress("Extracting ramdisk...")
         }
         gunzipAssetIfMissing(context, "$ASSET_DIR/system.img.z", sysFile) {
             onProgress("Extracting ${GuestProfile.osName} system image...")

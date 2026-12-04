@@ -11,6 +11,7 @@ Usage:
 import argparse
 import os
 import struct
+from typing import Optional
 
 PAGE_DATA = 2048
 PAGE_OOB = 64
@@ -165,7 +166,7 @@ def write_yaffs2_file_update(out: bytearray, target_oid: int, hdr_page: int, new
         cid += 1
 
 
-def patch_build_prop_english(out: bytearray, build_prop_oid: int, new_seq: int):
+def patch_build_prop(out: bytearray, build_prop_oid: int, new_seq: int, heapsize: Optional[str] = None):
     hdr_page, orig = read_yaffs2_file(out, build_prop_oid)
     if hdr_page is None:
         return False
@@ -173,6 +174,7 @@ def patch_build_prop_english(out: bytearray, build_prop_oid: int, new_seq: int):
     out_lines = []
     saw_lang = False
     saw_region = False
+    saw_heap = False
     for line in lines:
         if line.startswith("ro.product.locale.language="):
             out_lines.append("ro.product.locale.language=en")
@@ -180,18 +182,24 @@ def patch_build_prop_english(out: bytearray, build_prop_oid: int, new_seq: int):
         elif line.startswith("ro.product.locale.region="):
             out_lines.append("ro.product.locale.region=US")
             saw_region = True
+        elif heapsize and line.startswith("dalvik.vm.heapsize="):
+            out_lines.append(f"dalvik.vm.heapsize={heapsize}")
+            saw_heap = True
         else:
             out_lines.append(line)
     if not saw_lang:
         out_lines.append("ro.product.locale.language=en")
     if not saw_region:
         out_lines.append("ro.product.locale.region=US")
+    if heapsize and not saw_heap:
+        out_lines.append(f"dalvik.vm.heapsize={heapsize}")
     new_bytes = ("\n".join(out_lines) + "\n").encode("utf-8")
     if new_bytes == orig:
-        print(f"/system/build.prop already defaults to en_US (oid={build_prop_oid})")
+        print(f"/system/build.prop already up to date (oid={build_prop_oid})")
         return False
     write_yaffs2_file_update(out, build_prop_oid, hdr_page, new_bytes, new_seq)
-    print(f"Patched /system/build.prop locale -> en_US ({len(orig)} -> {len(new_bytes)} bytes, oid={build_prop_oid}, seq={hex(new_seq)})")
+    extra = f", heapsize={heapsize}" if heapsize else ""
+    print(f"Patched /system/build.prop (locale=en_US{extra}, {len(orig)} -> {len(new_bytes)} bytes, oid={build_prop_oid}, seq={hex(new_seq)})")
     return True
 
 
@@ -203,7 +211,20 @@ def patch_init_goldfish_sh(out: bytearray, init_sh_oid: int, hook_text: str, new
     if b".holomarket_pinned" in orig_script:
         return
 
-    new_script = orig_script.rstrip(b"\n") + b"\n" + hook_text.encode("ascii")
+    # Prepend ARM alignment fixup (UM_FIXUP=2) right after the shebang so unaligned 32-bit
+    # loads (e.g. Android 3.2 libnativehelper Memory.peekInt on ARM926) are fixed up by the
+    # kernel instead of triggering SIGBUS under modern QEMU's strict SCTLR.A enforcement.
+    align_fix = b"\n# Fix up unaligned ARMv5 accesses instead of sending SIGBUS\necho 2 > /proc/cpu/alignment 2>/dev/null\n"
+    if orig_script.startswith(b"#!"):
+        nl = orig_script.find(b"\n")
+        if nl != -1:
+            patched_orig = orig_script[: nl + 1] + align_fix + orig_script[nl + 1 :]
+        else:
+            patched_orig = orig_script + align_fix
+    else:
+        patched_orig = align_fix + orig_script
+
+    new_script = patched_orig.rstrip(b"\n") + b"\n" + hook_text.encode("ascii")
     write_yaffs2_file_update(out, init_sh_oid, hdr_page, new_script, new_seq)
     print(f"Patched /system/etc/init.goldfish.sh ({len(orig_script)} -> {len(new_script)} bytes, oid={init_sh_oid}, seq={hex(new_seq)})")
 
@@ -215,6 +236,7 @@ def inject_apk(
     target_name: str,
     default_screen: int = 1,
     pin_holomarket: bool = True,
+    heapsize: Optional[str] = None,
 ):
     img = open(src_img_path, "rb").read()
     if len(img) % PAGE_TOTAL != 0:
@@ -260,7 +282,7 @@ def inject_apk(
 
     next_seq += 1
     if build_prop_oid is not None:
-        if patch_build_prop_english(out, build_prop_oid, next_seq):
+        if patch_build_prop(out, build_prop_oid, next_seq, heapsize=heapsize):
             next_seq += 1
 
     if pin_holomarket and init_sh_oid is not None:
@@ -282,7 +304,16 @@ if __name__ == "__main__":
     ap.add_argument("out_img", help="Path to output system.img")
     ap.add_argument("target_name", nargs="?", default=None, help="Filename inside /system/app/ (default: basename of apk_path)")
     ap.add_argument("--screen", type=int, default=1, help="Default Home screen index (1 for Donut, 2 for Froyo)")
+    ap.add_argument("--heapsize", default=None, help="Optional dalvik.vm.heapsize override in /system/build.prop (e.g. 48m)")
     ap.add_argument("--no-pin", action="store_true", help="Do not patch init.goldfish.sh to pin HoloMarket")
     args = ap.parse_args()
     name = args.target_name or os.path.basename(args.apk_path)
-    inject_apk(args.src_img, args.apk_path, args.out_img, name, default_screen=args.screen, pin_holomarket=not args.no_pin)
+    inject_apk(
+        args.src_img,
+        args.apk_path,
+        args.out_img,
+        name,
+        default_screen=args.screen,
+        pin_holomarket=not args.no_pin,
+        heapsize=args.heapsize,
+    )

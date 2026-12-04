@@ -8,11 +8,15 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.os.Build
 import android.os.IBinder
+import androidx.core.content.ContextCompat
 import java.io.File
 import java.net.Inet4Address
 import kotlin.concurrent.thread
@@ -31,8 +35,15 @@ class EmulatorService : Service() {
         const val ACTION_STOP = "${BuildConfig.APPLICATION_ID}.STOP"
         const val ACTION_RESTART = "${BuildConfig.APPLICATION_ID}.RESTART"
 
-        private const val CHANNEL_ID = "minidroid_vm"
-        private const val NOTIF_ID = 1001
+        private const val LEGACY_CHANNEL_ID = "minidroid_vm"
+        private val CHANNEL_ID: String get() = "minidroid_vm_${GuestProfile.flavorName}"
+        private val NOTIF_ID: Int get() = 1001 + GuestProfile.portOffset
+
+        @Volatile
+        private var activeService: EmulatorService? = null
+
+        @Volatile
+        private var vmStartTimeMs: Long = 0L
 
         @Volatile
         var currentState: String = "Stopped"
@@ -62,11 +73,31 @@ class EmulatorService : Service() {
         }
 
         private fun updateState(state: String, running: Boolean, error: String? = null) {
+            val wasRunning = isRunning
             currentState = state
             isRunning = running
+            if (running && !wasRunning) {
+                vmStartTimeMs = System.currentTimeMillis()
+            } else if (!running) {
+                vmStartTimeMs = 0L
+            }
             if (error != null) lastError = error
             val copy = synchronized(listeners) { listeners.toList() }
             copy.forEach { it(state, running) }
+            activeService?.onStateUpdated(state, running)
+        }
+
+        fun updateRunningNotification(detail: String) {
+            if (isRunning) {
+                activeService?.postNotification(detail, running = true)
+            }
+        }
+
+        fun refreshNotification() {
+            val svc = activeService ?: return
+            if (svc.inForeground) {
+                svc.postNotification(currentState, isRunning)
+            }
         }
 
         fun startVm(context: Context) {
@@ -99,31 +130,36 @@ class EmulatorService : Service() {
     private var audioServer: AudioPlaybackServer? = null
     private var networkCallback: ConnectivityManager.NetworkCallback? = null
     private val procLock = Any()
+    @Volatile
+    private var inForeground = false
+    private var cachedLargeIcon: Bitmap? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
         super.onCreate()
+        activeService = this
         ensureNotificationChannel()
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                inForeground = false
                 stopQemuProcess()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
             ACTION_RESTART -> {
-                beginForeground("Restarting ${GuestProfile.osName}...")
+                beginForeground("Restarting ${GuestProfile.osName}...", running = false)
                 thread(name = "MiniDroidRestart") {
                     stopQemuProcess()
                     launchQemu()
                 }
             }
             else -> {
-                beginForeground("Starting ${GuestProfile.osName}...")
+                beginForeground("Starting ${GuestProfile.osName}...", running = isRunning)
                 synchronized(procLock) {
                     if (qemuProcess?.isAlive == true) {
                         return START_STICKY
@@ -138,7 +174,13 @@ class EmulatorService : Service() {
     }
 
     override fun onDestroy() {
+        inForeground = false
+        if (activeService === this) {
+            activeService = null
+        }
         stopQemuProcess()
+        cachedLargeIcon?.recycle()
+        cachedLargeIcon = null
         super.onDestroy()
     }
 
@@ -153,7 +195,10 @@ class EmulatorService : Service() {
             val qemuBin = File(applicationInfo.nativeLibraryDir, "libqemu.so")
             if (!qemuBin.exists()) {
                 val err = "Missing libqemu.so in ${applicationInfo.nativeLibraryDir}"
+                inForeground = false
                 updateState("Error: $err", false, err)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
                 return
             }
 
@@ -232,23 +277,32 @@ class EmulatorService : Service() {
                 logThread.join(1000)
             } catch (_: InterruptedException) {
             }
-            synchronized(procLock) {
+            val exitedOnOwn = synchronized(procLock) {
                 if (qemuProcess === proc) {
                     qemuProcess = null
+                    true
+                } else {
+                    false
                 }
             }
-            if (isRunning) {
+            if (exitedOnOwn) {
                 val errTail = try {
                     qemuLog.takeIf { it.exists() }?.readText()?.takeLast(300) ?: ""
                 } catch (_: Exception) {
                     ""
                 }
                 val msg = if (exitCode == 0) "Stopped" else "QEMU exited ($exitCode): $errTail"
+                inForeground = false
                 updateState(msg, false, if (exitCode != 0) msg else null)
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
             }
         } catch (e: Exception) {
             val msg = "Launch failed: ${e.message}"
+            inForeground = false
             updateState(msg, false, msg)
+            stopForeground(STOP_FOREGROUND_REMOVE)
+            stopSelf()
         }
     }
 
@@ -335,17 +389,32 @@ class EmulatorService : Service() {
     private fun ensureNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val nm = getSystemService(NotificationManager::class.java)
+            // Remove legacy generic channel from earlier builds if present
+            if (LEGACY_CHANNEL_ID != CHANNEL_ID) {
+                try {
+                    nm.deleteNotificationChannel(LEGACY_CHANNEL_ID)
+                } catch (_: Exception) {
+                }
+            }
             val ch = NotificationChannel(
                 CHANNEL_ID,
-                "MiniDroid Emulator",
-                NotificationManager.IMPORTANCE_LOW
-            )
+                "${GuestProfile.appTitle} (${GuestProfile.codename}) Status",
+                NotificationManager.IMPORTANCE_DEFAULT
+            ).apply {
+                description = "Shows when ${GuestProfile.appTitle} (${GuestProfile.osName} ${GuestProfile.codename}) emulator is running"
+                setSound(null, null)
+                enableVibration(false)
+                enableLights(false)
+                setShowBadge(false)
+                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+            }
             nm.createNotificationChannel(ch)
         }
     }
 
-    private fun beginForeground(text: String) {
-        val notif = buildNotification(text)
+    private fun beginForeground(text: String, running: Boolean) {
+        inForeground = true
+        val notif = buildNotification(text, running)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             startForeground(NOTIF_ID, notif, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
         } else {
@@ -353,25 +422,88 @@ class EmulatorService : Service() {
         }
     }
 
-    private fun buildNotification(text: String): Notification {
+    private fun onStateUpdated(state: String, running: Boolean) {
+        if (inForeground) {
+            postNotification(state, running)
+        }
+    }
+
+    private fun postNotification(text: String, running: Boolean) {
+        try {
+            val nm = getSystemService(NotificationManager::class.java) ?: return
+            nm.notify(NOTIF_ID, buildNotification(text, running))
+        } catch (_: SecurityException) {
+            // POST_NOTIFICATIONS not yet granted on Android 13+; will refresh once granted
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun getLauncherLargeIcon(): Bitmap? {
+        cachedLargeIcon?.let { if (!it.isRecycled) return it }
+        val drawable = ContextCompat.getDrawable(this, R.drawable.ic_launcher) ?: return null
+        val sizePx = (48 * resources.displayMetrics.density).toInt().coerceIn(96, 192)
+        val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bmp)
+        drawable.setBounds(0, 0, sizePx, sizePx)
+        drawable.draw(canvas)
+        cachedLargeIcon = bmp
+        return bmp
+    }
+
+    private fun buildNotification(text: String, running: Boolean): Notification {
         val openIntent = PendingIntent.getActivity(
             this,
-            0,
-            Intent(this, MainActivity::class.java),
+            GuestProfile.portOffset,
+            Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
+        val stopIntent = PendingIntent.getService(
+            this,
+            100 + GuestProfile.portOffset,
+            Intent(this, EmulatorService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        val accentColor = try {
+            Color.parseColor(GuestProfile.accentColorHex)
+        } catch (_: Exception) {
+            Color.parseColor("#8BC34A")
+        }
+        val statusLabel = if (running) "Running" else "Starting"
+        val title = "${GuestProfile.emoji} ${GuestProfile.appTitle} • $statusLabel"
+        val startedAt = vmStartTimeMs
+
         val builder = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, CHANNEL_ID)
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
-        return builder
-            .setContentTitle("${GuestProfile.appTitle} (${GuestProfile.osName})")
+        builder
+            .setContentTitle(title)
             .setContentText(text)
-            .setSmallIcon(R.drawable.ic_launcher)
+            .setSubText("${GuestProfile.codename} • API ${GuestProfile.apiLevel}")
+            .setSmallIcon(R.drawable.ic_stat_minidroid)
+            .setColor(accentColor)
             .setContentIntent(openIntent)
             .setOngoing(true)
-            .build()
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_SERVICE)
+            .setVisibility(Notification.VISIBILITY_PUBLIC)
+            .addAction(Notification.Action.Builder(null, "Stop", stopIntent).build())
+
+        getLauncherLargeIcon()?.let { builder.setLargeIcon(it) }
+
+        if (running && startedAt > 0L) {
+            builder.setShowWhen(true)
+            builder.setWhen(startedAt)
+            builder.setUsesChronometer(true)
+        } else {
+            builder.setShowWhen(false)
+            builder.setUsesChronometer(false)
+        }
+
+        return builder.build()
     }
 }

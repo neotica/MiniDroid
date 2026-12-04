@@ -22,6 +22,7 @@ HOLOMARKET_REPO="${HOLOMARKET_REPO:-neotica/HoloMarket}"
 HOLOMARKET_TAG="${HOLOMARKET_TAG:-latest}"
 
 SDK_URLS=()
+HEAP_SIZE=""
 case "$FLAVOR" in
     cupcake)
         SDK_URLS=(
@@ -46,6 +47,7 @@ case "$FLAVOR" in
         )
         SDK_ZIP="$IMG/android-2.1_r03-linux.zip"
         DEFAULT_SCREEN=2
+        HEAP_SIZE="24m"
         ;;
     froyo)
         SDK_URLS=(
@@ -54,6 +56,7 @@ case "$FLAVOR" in
         )
         SDK_ZIP="$IMG/android-2.2_r03-linux.zip"
         DEFAULT_SCREEN=2
+        HEAP_SIZE="24m"
         ;;
     gingerbread)
         SDK_URLS=(
@@ -62,6 +65,7 @@ case "$FLAVOR" in
         )
         SDK_ZIP="$IMG/android-2.3.3_r02-linux.zip"
         DEFAULT_SCREEN=2
+        HEAP_SIZE="24m"
         ;;
     honeycomb)
         SDK_URLS=(
@@ -70,6 +74,7 @@ case "$FLAVOR" in
         )
         SDK_ZIP="$IMG/android-3.2_r01-linux.zip"
         DEFAULT_SCREEN=2
+        HEAP_SIZE="48m"
         ;;
     ics)
         SDK_URLS=(
@@ -78,6 +83,7 @@ case "$FLAVOR" in
         )
         SDK_ZIP="$IMG/sysimg_armv7a-15.zip"
         DEFAULT_SCREEN=2
+        HEAP_SIZE="48m"
         ;;
     *)
         echo "Unsupported flavor: $FLAVOR (supported: cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics)" >&2
@@ -149,21 +155,42 @@ fi
 # 3. Inject HoloMarket + English locale + Home shortcut into YAFFS2 system.img
 SYS_BYTES="$(wc -c < "$IMG/system-stock.img" | tr -d ' ')"
 if [ $((SYS_BYTES % 2112)) -eq 0 ]; then
-    echo "=== Baking HoloMarket into $FLAVOR YAFFS2 system.img ($SYS_BYTES bytes, screen=$DEFAULT_SCREEN) ==="
+    echo "=== Baking HoloMarket into $FLAVOR YAFFS2 system.img ($SYS_BYTES bytes, screen=$DEFAULT_SCREEN, heap=${HEAP_SIZE:-default}) ==="
+    EXTRA_ARGS=()
+    if [ -n "$HEAP_SIZE" ]; then
+        EXTRA_ARGS+=(--heapsize "$HEAP_SIZE")
+    fi
     python3 "$ROOT/scripts/inject-system-apk.py" \
         "$IMG/system-stock.img" \
         "$APK_PATH" \
         "$IMG/system.img" \
         HoloMarket.apk \
-        --screen "$DEFAULT_SCREEN"
+        --screen "$DEFAULT_SCREEN" \
+        "${EXTRA_ARGS[@]}"
 else
     echo "=== Warning: $FLAVOR system.img ($SYS_BYTES bytes) is not 2048+64B YAFFS2; using stock system.img ==="
     cp "$IMG/system-stock.img" "$IMG/system.img"
 fi
 
-# 4. Pack into flavor assets
+# 4. Pack into flavor assets (patch ramdisk init.rc alignment 4 -> 2 so ARMv5 unaligned
+#    loads like Android 3.2 libnativehelper Memory.peekInt are fixed up instead of SIGBUS)
 echo "=== Packing $FLAVOR assets into $ASSETS ==="
-cp "$IMG/kernel-qemu" "$IMG/ramdisk.img" "$ASSETS/"
+cp "$IMG/kernel-qemu" "$ASSETS/"
+python3 - "$IMG/ramdisk.img" "$ASSETS/ramdisk.img" <<'PY'
+import gzip, sys
+src, dst = sys.argv[1], sys.argv[2]
+raw = gzip.decompress(open(src, "rb").read())
+needle = b"write /proc/cpu/alignment 4"
+repl = b"write /proc/cpu/alignment 2"
+count = raw.count(needle)
+if count:
+    raw = raw.replace(needle, repl)
+    print(f"Patched ramdisk.img: /proc/cpu/alignment 4 -> 2 ({count} occurrence(s))")
+else:
+    print("Note: ramdisk.img did not contain 'write /proc/cpu/alignment 4'; kept as-is")
+with open(dst, "wb") as f:
+    f.write(gzip.compress(raw, compresslevel=6))
+PY
 gzip -6 -c "$IMG/system.img" > "$ASSETS/system.img.z"
 gzip -6 -c "$IMG/userdata.img" > "$ASSETS/userdata.img.z"
 ls -lh "$ASSETS"

@@ -1,10 +1,12 @@
 package id.neotica.minidroid
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
@@ -42,6 +44,7 @@ class MainActivity : AppCompatActivity() {
     companion object {
         private const val PREFS = "minidroid_prefs"
         private const val KEY_FULLSCREEN = "fullscreen_mode"
+        private const val REQ_POST_NOTIFICATIONS = 2001
     }
 
     private lateinit var topBar: LinearLayout
@@ -191,6 +194,8 @@ class MainActivity : AppCompatActivity() {
         val savedFullscreen = getSharedPreferences(PREFS, MODE_PRIVATE).getBoolean(KEY_FULLSCREEN, false)
         setFullscreen(savedFullscreen, persist = false, showHint = savedFullscreen)
 
+        ensureNotificationPermission()
+
         EmulatorService.addStateListener(stateListener)
         if (!EmulatorService.isRunning) {
             EmulatorService.startVm(this)
@@ -198,6 +203,28 @@ class MainActivity : AppCompatActivity() {
             connectVnc()
         }
         startAdbStatusPoller()
+    }
+
+    private fun ensureNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), REQ_POST_NOTIFICATIONS)
+            }
+        }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQ_POST_NOTIFICATIONS &&
+            grantResults.isNotEmpty() &&
+            grantResults[0] == PackageManager.PERMISSION_GRANTED
+        ) {
+            EmulatorService.refreshNotification()
+        }
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
@@ -218,6 +245,7 @@ class MainActivity : AppCompatActivity() {
         disconnectVnc()
         val client = VncClient(
             onConnected = { w, h ->
+                EmulatorService.updateRunningNotification("${GuestProfile.osName} (${w}×${h}) • Tap to return")
                 runOnUiThread {
                     statusText.text = "${GuestProfile.osName} (${w}×${h}) • Tap Menu to unlock"
                 }

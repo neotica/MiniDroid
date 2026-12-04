@@ -397,6 +397,18 @@ class QemudServer(
                             "boot-properties" -> {
                                 handleFramedMessages(ch, payload) { msg ->
                                     if (msg == "list") {
+                                        val heapSize = when {
+                                            GuestProfile.ramMb >= 512 -> "48m"
+                                            GuestProfile.ramMb >= 256 -> "24m"
+                                            else -> "16m"
+                                        }
+                                        val props = listOf(
+                                            "qemu.sf.lcd_density=160",
+                                            "dalvik.vm.heapsize=$heapSize"
+                                        )
+                                        for (prop in props) {
+                                            sendPacket(ch.id, prop.toByteArray(Charsets.US_ASCII), framed = true)
+                                        }
                                         channels.remove(ch.id)
                                         sendControl(String.format(Locale.US, "disconnect:%02x", ch.id))
                                     }
