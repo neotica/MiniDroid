@@ -1,15 +1,18 @@
 package id.neotica.minidroid
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.ActivityInfo
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Bundle
@@ -17,11 +20,14 @@ import android.os.Environment
 import android.provider.MediaStore
 import android.text.TextUtils
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup.LayoutParams
 import android.view.WindowManager
 import android.view.inputmethod.InputMethodManager
 import android.widget.Button
+import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -49,10 +55,16 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var topBar: LinearLayout
     private lateinit var statusText: TextView
+    private lateinit var emulatorFrame: FrameLayout
     private lateinit var emulatorView: EmulatorView
+    private lateinit var dpadOverlay: LinearLayout
     private lateinit var primaryNavBar: LinearLayout
     private lateinit var secondaryNavBar: LinearLayout
+    private lateinit var keysButton: Button
+    private val primaryButtons = mutableListOf<Button>()
+    private val heldDpadKeys = mutableSetOf<Int>()
     private var isFullscreen = false
+    private var isDpadVisible = false
     private var vncClient: VncClient? = null
     private var adbPollerRunning = false
 
@@ -135,10 +147,25 @@ class MainActivity : AppCompatActivity() {
         )
         root.addView(topBar)
 
-        // Center Android 1.6 live screen
+        // Center guest live screen + optional emulated D-Pad overlay
+        emulatorFrame = FrameLayout(this)
         emulatorView = EmulatorView(this)
-        root.addView(
+        emulatorFrame.addView(
             emulatorView,
+            FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT)
+        )
+        dpadOverlay = buildDpadOverlay()
+        emulatorFrame.addView(
+            dpadOverlay,
+            FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                gravity = Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                bottomMargin = dp(12)
+                marginStart = dp(12)
+                marginEnd = dp(12)
+            }
+        )
+        root.addView(
+            emulatorFrame,
             LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f).apply {
                 topMargin = 8
                 bottomMargin = 8
@@ -147,7 +174,7 @@ class MainActivity : AppCompatActivity() {
 
         // Bottom controls container:
         // Row 1 (right under the emulator screen): Back, Home, Menu, Recent
-        // Row 2 (below Row 1): Search, Keys, Shot, Fullscreen toggle
+        // Row 2 (below Row 1): Search, Keys (long-press for Keyboard / D-Pad), Shot, Fullscreen
         val bottomContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#1A1E24"))
@@ -158,10 +185,16 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             setPadding(dp(8), dp(8), dp(8), dp(6))
         }
-        primaryNavBar.addView(makePrimaryNavButton("← Back") { vncClient?.tapKey(0xFF1B) }, primaryNavParams())   // Esc -> KEY_BACK
-        primaryNavBar.addView(makePrimaryNavButton("⌂ Home") { vncClient?.tapKey(0xFF50) }, primaryNavParams())   // Home -> KEY_HOME
-        primaryNavBar.addView(makePrimaryNavButton("☰ Menu") { vncClient?.tapKey(0xFFBE) }, primaryNavParams())   // F1 -> MENU (also unlocks!)
-        primaryNavBar.addView(makePrimaryNavButton("▢ Recent") { vncClient?.holdKey(0xFF50, 750L) }, primaryNavParams()) // Long-press Home -> Recent Apps
+        primaryButtons.clear()
+        listOf(
+            makePrimaryNavButton("← Back") { vncClient?.tapKey(0xFF1B) },           // Esc -> KEY_BACK
+            makePrimaryNavButton("⌂ Home") { vncClient?.tapKey(0xFF50) },           // Home -> KEY_HOME
+            makePrimaryNavButton("☰ Menu") { vncClient?.tapKey(0xFFBE) },           // F1 -> MENU (also unlocks!)
+            makePrimaryNavButton("▢ Recent") { vncClient?.holdKey(0xFF50, 750L) }   // Long-press Home -> Recent Apps
+        ).forEach { btn ->
+            primaryButtons.add(btn)
+            primaryNavBar.addView(btn, primaryNavParams())
+        }
         bottomContainer.addView(primaryNavBar)
 
         secondaryNavBar = LinearLayout(this).apply {
@@ -170,7 +203,19 @@ class MainActivity : AppCompatActivity() {
             setPadding(12, 4, 12, 16)
         }
         secondaryNavBar.addView(makeNavButton("⌕ Search", "#20262E") { vncClient?.tapKey(0xFFC2) }, navParams()) // F5 -> KEY_SEARCH
-        secondaryNavBar.addView(makeNavButton("⌨ Keys", "#20262E") { toggleSoftKeyboard() }, navParams())
+        keysButton = makeNavButton("⌨ Keys", "#20262E") {
+            if (isDpadVisible) {
+                setDpadVisible(false)
+            } else {
+                toggleSoftKeyboard()
+            }
+        }.apply {
+            setOnLongClickListener {
+                showInputModeDialog()
+                true
+            }
+        }
+        secondaryNavBar.addView(keysButton, navParams())
         secondaryNavBar.addView(makeNavButton("📷 Shot", "#20262E") { takeScreenshot() }, navParams())
         secondaryNavBar.addView(makeNavButton("⛶ Full", "#20262E") { setFullscreen(true) }, navParams())
         bottomContainer.addView(secondaryNavBar)
@@ -178,6 +223,7 @@ class MainActivity : AppCompatActivity() {
         root.addView(bottomContainer)
 
         setContentView(root)
+        applyOrientationChrome(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -227,6 +273,16 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        applyOrientationChrome(newConfig.orientation == Configuration.ORIENTATION_LANDSCAPE)
+    }
+
+    override fun onPause() {
+        releaseHeldDpadKeys()
+        super.onPause()
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus && isFullscreen) {
@@ -235,6 +291,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        releaseHeldDpadKeys()
         adbPollerRunning = false
         EmulatorService.removeStateListener(stateListener)
         disconnectVnc()
@@ -267,6 +324,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun disconnectVnc() {
+        releaseHeldDpadKeys()
         vncClient?.stop()
         vncClient = null
         emulatorView.vncClient = null
@@ -299,6 +357,200 @@ class MainActivity : AppCompatActivity() {
         imm?.toggleSoftInput(InputMethodManager.SHOW_FORCED, 0)
     }
 
+    private fun showSoftKeyboard() {
+        emulatorView.requestFocus()
+        val imm = getSystemService(InputMethodManager::class.java)
+        imm?.showSoftInput(emulatorView, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    private fun hideSoftKeyboard() {
+        val imm = getSystemService(InputMethodManager::class.java)
+        imm?.hideSoftInputFromWindow(emulatorView.windowToken, 0)
+    }
+
+    private fun showInputModeDialog() {
+        val items = arrayOf(
+            "⌨ Default Keyboard",
+            if (isDpadVisible) "✚ Hide Emulated D-Pad" else "✚ Emulated D-Pad"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Input Mode")
+            .setItems(items) { _, which ->
+                when (which) {
+                    0 -> {
+                        setDpadVisible(false)
+                        showSoftKeyboard()
+                    }
+                    1 -> {
+                        val next = !isDpadVisible
+                        if (next) hideSoftKeyboard()
+                        setDpadVisible(next)
+                    }
+                }
+            }
+            .show()
+    }
+
+    private fun setDpadVisible(visible: Boolean) {
+        isDpadVisible = visible
+        if (!visible) {
+            releaseHeldDpadKeys()
+        }
+        dpadOverlay.visibility = if (visible) View.VISIBLE else View.GONE
+        keysButton.text = if (visible) "✚ D-Pad" else "⌨ Keys"
+        keysButton.setBackgroundColor(Color.parseColor(if (visible) "#365314" else "#20262E"))
+    }
+
+    private fun releaseHeldDpadKeys() {
+        val client = vncClient
+        val copy = heldDpadKeys.toList()
+        heldDpadKeys.clear()
+        if (client != null) {
+            for (sym in copy) {
+                client.sendKey(sym, false)
+            }
+        }
+    }
+
+    private fun buildDpadOverlay(): LinearLayout {
+        val bg = GradientDrawable().apply {
+            setColor(Color.parseColor("#CC181D24"))
+            cornerRadius = dp(16).toFloat()
+            setStroke(dp(1), Color.parseColor("#449CCC65"))
+        }
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = bg
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            visibility = View.GONE
+            elevation = dp(8).toFloat()
+        }
+
+        val cellSize = dp(52)
+        val cellMargin = dp(3)
+        fun cellParams() = LinearLayout.LayoutParams(cellSize, cellSize).apply {
+            setMargins(cellMargin, cellMargin, cellMargin, cellMargin)
+        }
+        fun spacer() = View(this)
+
+        val closeBtn = TextView(this).apply {
+            text = "✕"
+            gravity = Gravity.CENTER
+            textSize = 15f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#9AA4B2"))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#88262D38"))
+                cornerRadius = dp(12).toFloat()
+            }
+            setOnClickListener { setDpadVisible(false) }
+        }
+
+        val rowTop = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowTop.addView(spacer(), cellParams())
+        rowTop.addView(makeDpadButton("▲", 0xFF52, isCenter = false), cellParams())
+        rowTop.addView(closeBtn, cellParams())
+
+        val rowMid = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowMid.addView(makeDpadButton("◀", 0xFF51, isCenter = false), cellParams())
+        rowMid.addView(makeDpadButton("OK", 0xFF8D, isCenter = true), cellParams())
+        rowMid.addView(makeDpadButton("▶", 0xFF53, isCenter = false), cellParams())
+
+        val rowBot = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        rowBot.addView(spacer(), cellParams())
+        rowBot.addView(makeDpadButton("▼", 0xFF54, isCenter = false), cellParams())
+        rowBot.addView(spacer(), cellParams())
+
+        panel.addView(rowTop)
+        panel.addView(rowMid)
+        panel.addView(rowBot)
+        return panel
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun makeDpadButton(label: String, keysym: Int, isCenter: Boolean): TextView {
+        val idleColor = Color.parseColor(if (isCenter) "#E6364A22" else "#E6262D38")
+        val pressedColor = Color.parseColor("#FF558B2F")
+        val idleStroke = Color.parseColor(if (isCenter) "#999CCC65" else "#55FFFFFF")
+        val pressedStroke = Color.parseColor("#FF9CCC65")
+
+        val bg = GradientDrawable().apply {
+            setColor(idleColor)
+            cornerRadius = dp(if (isCenter) 26 else 12).toFloat()
+            setStroke(dp(1), idleStroke)
+        }
+
+        return TextView(this).apply {
+            text = label
+            gravity = Gravity.CENTER
+            textSize = if (isCenter) 13f else 18f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            background = bg
+            setOnTouchListener { v, event ->
+                when (event.actionMasked) {
+                    MotionEvent.ACTION_DOWN -> {
+                        bg.setColor(pressedColor)
+                        bg.setStroke(dp(1), pressedStroke)
+                        v.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        if (heldDpadKeys.add(keysym)) {
+                            vncClient?.sendKey(keysym, true)
+                        }
+                        true
+                    }
+                    MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                        bg.setColor(idleColor)
+                        bg.setStroke(dp(1), idleStroke)
+                        if (heldDpadKeys.remove(keysym)) {
+                            vncClient?.sendKey(keysym, false)
+                        }
+                        true
+                    }
+                    else -> true
+                }
+            }
+        }
+    }
+
+    private fun applyOrientationChrome(landscape: Boolean) {
+        if (landscape) {
+            topBar.setPadding(dp(8), dp(4), dp(8), dp(4))
+            primaryNavBar.setPadding(dp(6), dp(4), dp(6), dp(4))
+            secondaryNavBar.setPadding(dp(8), dp(2), dp(8), dp(6))
+            primaryButtons.forEach { btn ->
+                btn.minHeight = dp(38)
+                btn.minimumHeight = dp(38)
+                btn.setPadding(dp(4), dp(6), dp(4), dp(6))
+            }
+        } else {
+            topBar.setPadding(dp(10), dp(8), dp(8), dp(8))
+            primaryNavBar.setPadding(dp(8), dp(8), dp(8), dp(6))
+            secondaryNavBar.setPadding(12, 4, 12, 16)
+            primaryButtons.forEach { btn ->
+                btn.minHeight = dp(56)
+                btn.minimumHeight = dp(56)
+                btn.setPadding(dp(4), dp(14), dp(4), dp(14))
+            }
+        }
+        val frameLp = emulatorFrame.layoutParams as? LinearLayout.LayoutParams
+        if (frameLp != null) {
+            val vMargin = if (isFullscreen || landscape) 0 else 8
+            frameLp.topMargin = vMargin
+            frameLp.bottomMargin = vMargin
+            emulatorFrame.layoutParams = frameLp
+        }
+        val dpadLp = dpadOverlay.layoutParams as? FrameLayout.LayoutParams
+        if (dpadLp != null) {
+            dpadLp.gravity = if (landscape) {
+                Gravity.BOTTOM or Gravity.START
+            } else {
+                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            }
+            dpadOverlay.layoutParams = dpadLp
+        }
+    }
+
     private fun setFullscreen(enabled: Boolean, persist: Boolean = true, showHint: Boolean = true) {
         isFullscreen = enabled
         if (persist) {
@@ -310,14 +562,10 @@ class MainActivity : AppCompatActivity() {
         topBar.visibility = if (enabled) View.GONE else View.VISIBLE
         secondaryNavBar.visibility = if (enabled) View.GONE else View.VISIBLE
 
-        val lp = emulatorView.layoutParams as? LinearLayout.LayoutParams
-        if (lp != null) {
-            lp.topMargin = if (enabled) 0 else 8
-            lp.bottomMargin = if (enabled) 0 else 8
-            emulatorView.layoutParams = lp
-        }
+        val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+        applyOrientationChrome(landscape)
         if (enabled) {
-            primaryNavBar.setPadding(dp(6), dp(6), dp(6), dp(8))
+            primaryNavBar.setPadding(dp(6), dp(4), dp(6), dp(6))
             if (showHint) {
                 Toast.makeText(
                     this,
@@ -325,8 +573,6 @@ class MainActivity : AppCompatActivity() {
                     Toast.LENGTH_LONG
                 ).show()
             }
-        } else {
-            primaryNavBar.setPadding(dp(8), dp(8), dp(8), dp(6))
         }
         applySystemBars(enabled)
     }
@@ -431,6 +677,7 @@ class MainActivity : AppCompatActivity() {
         val lockOrientationName = if (isLandscapeGuest) "Landscape" else "Portrait"
         val items = arrayOf(
             "Take Screenshot",
+            if (isDpadVisible) "Emulated D-Pad: ON (Hide)" else "Emulated D-Pad: OFF (Show)",
             if (isFullscreen) "Fullscreen: ON (Exit Fullscreen)" else "Fullscreen: OFF (Enter Fullscreen)",
             if (portraitLocked) "Auto-Rotation: OFF ($lockOrientationName Locked)" else "Auto-Rotation: ON (Lock $lockOrientationName)",
             "Storage / SD Card Size ($sdMb MB)",
@@ -449,8 +696,13 @@ class MainActivity : AppCompatActivity() {
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> takeScreenshot()
-                    1 -> setFullscreen(!isFullscreen)
-                    2 -> {
+                    1 -> {
+                        val next = !isDpadVisible
+                        if (next) hideSoftKeyboard()
+                        setDpadVisible(next)
+                    }
+                    2 -> setFullscreen(!isFullscreen)
+                    3 -> {
                         val nextLocked = !portraitLocked
                         QemudServer.setPortraitLocked(this, nextLocked)
                         applyPortraitLock(nextLocked)
@@ -460,19 +712,19 @@ class MainActivity : AppCompatActivity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    3 -> showStorageDialog()
-                    4 -> showLogcatDialog()
-                    5 -> vncClient?.tapKey(0xFFC4) // F7 -> KEY_POWER
-                    6 -> vncClient?.tapKey(0xFFC6) // F9 -> KEY_VOLUMEUP
-                    7 -> vncClient?.tapKey(0xFFC5) // F8 -> KEY_VOLUMEDOWN
-                    8 -> vncClient?.tapKey(0xFFC3) // F6 -> KEY_CAMERA
-                    9 -> {
+                    4 -> showStorageDialog()
+                    5 -> showLogcatDialog()
+                    6 -> vncClient?.tapKey(0xFFC4) // F7 -> KEY_POWER
+                    7 -> vncClient?.tapKey(0xFFC6) // F9 -> KEY_VOLUMEUP
+                    8 -> vncClient?.tapKey(0xFFC5) // F8 -> KEY_VOLUMEDOWN
+                    9 -> vncClient?.tapKey(0xFFC3) // F6 -> KEY_CAMERA
+                    10 -> {
                         disconnectVnc()
                         EmulatorService.restartVm(this)
                     }
-                    10 -> showLogsDialog()
-                    11 -> confirmFactoryReset()
-                    12 -> {
+                    11 -> showLogsDialog()
+                    12 -> confirmFactoryReset()
+                    13 -> {
                         disconnectVnc()
                         EmulatorService.stopVm(this)
                         finish()

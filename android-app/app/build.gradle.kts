@@ -11,8 +11,9 @@ android {
         applicationId = "id.neotica.minidroid"
         minSdk = 28
         targetSdk = 34
-        versionCode = 20
-        versionName = "0.2.10"
+        versionCode = 21
+        versionName = "0.2.11"
+        manifestPlaceholders["screenOrientation"] = "unspecified"
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -39,7 +40,7 @@ android {
             buildConfigField("int", "GUEST_RAM_MB", "128")
             buildConfigField("int", "GUEST_WIDTH", "320")
             buildConfigField("int", "GUEST_HEIGHT", "480")
-            buildConfigField("int", "GUEST_ROM_VERSION", "2")
+            buildConfigField("int", "GUEST_ROM_VERSION", "3")
             buildConfigField("int", "GUEST_PORT_OFFSET", "50")
             buildConfigField(
                 "String",
@@ -62,7 +63,7 @@ android {
             buildConfigField("int", "GUEST_RAM_MB", "128")
             buildConfigField("int", "GUEST_WIDTH", "320")
             buildConfigField("int", "GUEST_HEIGHT", "480")
-            buildConfigField("int", "GUEST_ROM_VERSION", "4")
+            buildConfigField("int", "GUEST_ROM_VERSION", "5")
             buildConfigField("int", "GUEST_PORT_OFFSET", "0")
             buildConfigField(
                 "String",
@@ -85,7 +86,7 @@ android {
             buildConfigField("int", "GUEST_RAM_MB", "256")
             buildConfigField("int", "GUEST_WIDTH", "320")
             buildConfigField("int", "GUEST_HEIGHT", "480")
-            buildConfigField("int", "GUEST_ROM_VERSION", "2")
+            buildConfigField("int", "GUEST_ROM_VERSION", "3")
             buildConfigField("int", "GUEST_PORT_OFFSET", "60")
             buildConfigField(
                 "String",
@@ -108,7 +109,7 @@ android {
             buildConfigField("int", "GUEST_RAM_MB", "256")
             buildConfigField("int", "GUEST_WIDTH", "320")
             buildConfigField("int", "GUEST_HEIGHT", "480")
-            buildConfigField("int", "GUEST_ROM_VERSION", "3")
+            buildConfigField("int", "GUEST_ROM_VERSION", "4")
             buildConfigField("int", "GUEST_PORT_OFFSET", "10")
             buildConfigField(
                 "String",
@@ -131,7 +132,7 @@ android {
             buildConfigField("int", "GUEST_RAM_MB", "256")
             buildConfigField("int", "GUEST_WIDTH", "320")
             buildConfigField("int", "GUEST_HEIGHT", "480")
-            buildConfigField("int", "GUEST_ROM_VERSION", "2")
+            buildConfigField("int", "GUEST_ROM_VERSION", "3")
             buildConfigField("int", "GUEST_PORT_OFFSET", "30")
             buildConfigField(
                 "String",
@@ -144,6 +145,7 @@ android {
             dimension = "guest"
             applicationIdSuffix = ".honeycomb"
             manifestPlaceholders["appLabel"] = "MiniDroid 3.2"
+            manifestPlaceholders["screenOrientation"] = "sensorLandscape"
             buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 3.2\"")
             buildConfigField("String", "GUEST_OS_NAME", "\"Android 3.2\"")
             buildConfigField("String", "GUEST_CODENAME", "\"Honeycomb\"")
@@ -154,7 +156,7 @@ android {
             buildConfigField("int", "GUEST_RAM_MB", "512")
             buildConfigField("int", "GUEST_WIDTH", "1024")
             buildConfigField("int", "GUEST_HEIGHT", "600")
-            buildConfigField("int", "GUEST_ROM_VERSION", "2")
+            buildConfigField("int", "GUEST_ROM_VERSION", "3")
             buildConfigField("int", "GUEST_PORT_OFFSET", "20")
             buildConfigField(
                 "String",
@@ -177,7 +179,7 @@ android {
             buildConfigField("int", "GUEST_RAM_MB", "512")
             buildConfigField("int", "GUEST_WIDTH", "480")
             buildConfigField("int", "GUEST_HEIGHT", "800")
-            buildConfigField("int", "GUEST_ROM_VERSION", "2")
+            buildConfigField("int", "GUEST_ROM_VERSION", "3")
             buildConfigField("int", "GUEST_PORT_OFFSET", "40")
             buildConfigField(
                 "String",

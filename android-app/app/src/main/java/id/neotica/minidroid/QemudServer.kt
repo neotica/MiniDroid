@@ -49,8 +49,9 @@ class QemudServer(
         private var activeInstance: QemudServer? = null
 
         fun isPortraitLocked(context: Context): Boolean {
+            val defaultLocked = GuestProfile.width > GuestProfile.height
             return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-                .getBoolean(KEY_LOCK_PORTRAIT, false)
+                .getBoolean(KEY_LOCK_PORTRAIT, defaultLocked)
         }
 
         fun setPortraitLocked(context: Context, locked: Boolean) {
