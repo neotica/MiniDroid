@@ -373,11 +373,17 @@ class QemudServer(
                                 if (sep > 0) {
                                     val service = rest.substring(0, sep)
                                     val cid = rest.substring(sep + 1).toIntOrNull(16) ?: -1
-                                    if (cid > 0 && service in setOf("gsm", "sensors", "boot-properties", "hw-control")) {
+                                    if (cid > 0 && service in setOf("gsm", "sensors", "boot-properties", "hw-control", "gps")) {
                                         channels[cid] = ChannelState(cid, service)
                                         sendControl(String.format(Locale.US, "ok:connect:%02x", cid))
                                     } else if (cid > 0) {
-                                        sendControl(String.format(Locale.US, "ko:connect:%02x:unknown service", cid))
+                                        val ko = if (GuestProfile.apiLevel <= 3) {
+                                            // Android 1.5 (Cupcake) qemud rejects ko:connect:<id>:<reason>
+                                            String.format(Locale.US, "ko:connect:%02x", cid)
+                                        } else {
+                                            String.format(Locale.US, "ko:connect:%02x:unknown service", cid)
+                                        }
+                                        sendControl(ko)
                                     }
                                 }
                             }
@@ -418,6 +424,10 @@ class QemudServer(
                                 handleFramedMessages(ch, payload) { _ ->
                                     // Accept LCD backlight / LED / vibrator control queries silently
                                 }
+                            }
+                            "gps" -> {
+                                // Passive NMEA stream (host->guest); keeping channel open prevents
+                                // Cupcake GpsLocationProvider.enable() from deadlocking system_server.
                             }
                             "gsm" -> {
                                 ch.rxBuf.write(payload)
