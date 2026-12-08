@@ -16,6 +16,8 @@ object GuestProfile {
     val ramMb: Int get() = BuildConfig.GUEST_RAM_MB
     val width: Int get() = BuildConfig.GUEST_WIDTH
     val height: Int get() = BuildConfig.GUEST_HEIGHT
+    val lcdDensity: Int get() = BuildConfig.GUEST_LCD_DENSITY
+    val isCircular: Boolean get() = BuildConfig.GUEST_IS_CIRCULAR
     val romVersion: Int get() = BuildConfig.GUEST_ROM_VERSION
     val portOffset: Int get() = BuildConfig.GUEST_PORT_OFFSET
     val kernelAppend: String get() = BuildConfig.GUEST_KERNEL_APPEND

@@ -111,15 +111,16 @@ static uint32_t nand_read_file(GoldfishNandPart *p, uint32_t vaddr,
 {
     uint32_t rem = total_len;
     uint64_t off = addr;
+    uint8_t fill = (p->extra_size == 0) ? 0x00 : 0xff;
 
     while (rem > 0) {
         uint32_t chunk = rem > p->erase_size ? p->erase_size : rem;
         ssize_t got = pread_all(p->fd, p->buf, chunk, (off_t)off);
         if (got < 0) {
-            memset(p->buf, 0xff, chunk);
+            memset(p->buf, fill, chunk);
         } else if ((uint32_t)got < chunk) {
-            /* Unwritten / erased NAND reads as 0xff */
-            memset(p->buf + got, 0xff, chunk - (uint32_t)got);
+            /* Unwritten / erased NAND reads as 0xff (or 0x00 for raw/ext4) */
+            memset(p->buf + got, fill, chunk - (uint32_t)got);
         }
         goldfish_vmem_write(vaddr, p->buf, chunk);
         vaddr += chunk;
@@ -154,7 +155,7 @@ static uint32_t nand_erase_file(GoldfishNandPart *p, uint64_t addr,
     uint32_t rem = total_len;
     uint64_t off = addr;
 
-    memset(p->buf, 0xff, p->erase_size);
+    memset(p->buf, (p->extra_size == 0) ? 0x00 : 0xff, p->erase_size);
     while (rem > 0) {
         uint32_t chunk = rem > p->erase_size ? p->erase_size : rem;
         if (pwrite_all(p->fd, p->buf, chunk, (off_t)off) < 0) {
@@ -309,14 +310,33 @@ static const MemoryRegionOps goldfish_nand_ops = {
     .endianness = DEVICE_NATIVE_ENDIAN,
 };
 
+static bool file_is_ext4(const char *path)
+{
+    if (!path || !path[0]) {
+        return false;
+    }
+    int fd = open(path, O_RDONLY);
+    if (fd < 0) {
+        return false;
+    }
+    struct stat st;
+    uint8_t magic[2] = {0, 0};
+    bool ok = (fstat(fd, &st) == 0 && st.st_size >= 4096 &&
+               pread_all(fd, magic, sizeof(magic), 1024 + 56) == 2 &&
+               magic[0] == 0x53 && magic[1] == 0xef);
+    close(fd);
+    return ok;
+}
+
 static void nand_add_partition(GoldfishNandState *s, const char *name,
                                const char *path, uint64_t min_size,
-                               bool copy_to_tmp)
+                               bool copy_to_tmp, bool is_ext4)
 {
     GoldfishNandPart *p = &s->parts[s->part_count];
-    uint32_t page_size = 2048;
-    uint32_t extra_size = 64;
-    uint32_t erase_pages = 64;
+    /* ext4 mounts via mtdblock which issues 512-byte sector reads; YAFFS2 uses 2048+64B OOB pages */
+    uint32_t page_size = is_ext4 ? 512 : 2048;
+    uint32_t extra_size = is_ext4 ? 0 : 64;
+    uint32_t erase_pages = is_ext4 ? 256 : 64;
     uint32_t erase_size = erase_pages * (page_size + extra_size);
     uint64_t dev_size = min_size;
     int fd = -1;
@@ -329,7 +349,21 @@ static void nand_add_partition(GoldfishNandState *s, const char *name,
     p->flags = 0;
     p->buf = g_malloc(erase_size);
 
-    if (copy_to_tmp) {
+    if (copy_to_tmp && is_ext4 && path && path[0]) {
+        /* Clean ext4 /system is mounted read-only; map directly without copying
+         * hundreds of megabytes into TMPDIR on every boot. */
+        fd = open(path, O_RDONLY);
+        if (fd < 0) {
+            error_report("goldfish_nand: cannot open %s (%s): %s",
+                         name, path, strerror(errno));
+            exit(1);
+        }
+        struct stat st;
+        if (fstat(fd, &st) == 0 && st.st_size > 0) {
+            dev_size = (uint64_t)st.st_size;
+        }
+        p->flags = NAND_DEV_FLAG_READ_ONLY;
+    } else if (copy_to_tmp) {
         /* Copy pristine system.img to an unlinked temp file so YAFFS2 rw
          * checkpoint mount succeeds without modifying the original image. */
         GError *gerr = NULL;
@@ -413,15 +447,18 @@ void goldfish_nand_init(GoldfishBus *bus, const char *system_path,
                         const char *userdata_path, const char *cache_path)
 {
     GoldfishNandState *s = g_new0(GoldfishNandState, 1);
+    bool system_is_ext4 = file_is_ext4(system_path);
 
     if (system_path && system_path[0]) {
         nand_add_partition(s, "system", system_path,
-                           256ULL * 1024 * 1024, true);
+                           256ULL * 1024 * 1024, true, system_is_ext4);
     }
     nand_add_partition(s, "userdata", userdata_path,
-                       512ULL * 1024 * 1024, false);
+                       512ULL * 1024 * 1024, false,
+                       system_is_ext4 || file_is_ext4(userdata_path));
     nand_add_partition(s, "cache", cache_path,
-                       64ULL * 1024 * 1024, false);
+                       64ULL * 1024 * 1024, false,
+                       system_is_ext4 || file_is_ext4(cache_path));
 
     s->dev.name = "goldfish_nand";
     s->dev.id = 0;

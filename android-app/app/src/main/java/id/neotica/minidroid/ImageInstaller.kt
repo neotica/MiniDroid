@@ -63,7 +63,7 @@ object ImageInstaller {
             onProgress("Extracting QEMU keymap...")
         }
         copyAssetIfMissing(context, "$ASSET_DIR/kernel-qemu", kernelFile(context)) {
-            onProgress("Extracting Linux 2.6.29 kernel...")
+            onProgress("Extracting Linux kernel...")
         }
         val storedRomVersion = try {
             romVersionFile(context).takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: 0
@@ -89,7 +89,12 @@ object ImageInstaller {
             }
         }
         gunzipAssetIfMissing(context, "$ASSET_DIR/userdata.img.z", userdataFile(context)) {
-            onProgress("Initializing 512 MB internal storage...")
+            onProgress("Initializing internal storage...")
+        }
+        if (hasAsset(context, "$ASSET_DIR/cache.img.z")) {
+            gunzipAssetIfMissing(context, "$ASSET_DIR/cache.img.z", cacheFile(context)) {
+                onProgress("Initializing cache partition...")
+            }
         }
         val sd = sdcardFile(context)
         if (!sd.exists() || sd.length() == 0L) {
@@ -104,6 +109,17 @@ object ImageInstaller {
         userdataFile(context).delete()
         cacheFile(context).delete()
         gunzipAssetIfMissing(context, "$ASSET_DIR/userdata.img.z", userdataFile(context)) {}
+        if (hasAsset(context, "$ASSET_DIR/cache.img.z")) {
+            gunzipAssetIfMissing(context, "$ASSET_DIR/cache.img.z", cacheFile(context)) {}
+        }
+    }
+
+    private fun hasAsset(context: Context, assetPath: String): Boolean {
+        return try {
+            context.assets.open(assetPath).use { true }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     private fun copyAssetIfMissing(

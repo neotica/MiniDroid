@@ -10,13 +10,13 @@ Clean QEMU 11 port of the classic Android Goldfish ARM926EJ-S platform (`-M gold
 - **`goldfish_bus.c`** — `goldfish_pic` (32-IRQ controller), `goldfish_pdev_bus` (platform device discovery bus), and `goldfish_memlog`.
 - **`goldfish_timer.c`** — Programmable system timer and real-time clock (`goldfish_rtc`).
 - **`goldfish_tty.c`** — Serial consoles (`ttyS0` kernel console, `ttyS1` QEMUD multiplexer).
-- **`goldfish_nand.c`** — MTD YAFFS2 flash controller (2048 B page + 64 B OOB):
-  - `system`: 256 MiB (read-only copy-on-write temp backing)
+- **`goldfish_nand.c`** — MTD flash controller supporting both YAFFS2 (2048 B page + 64 B OOB) and auto-detected ext4 partitions (512 B sectors, 0 OOB, read-only direct mount for `/system`):
+  - `system`: 256 MiB+ (YAFFS2 temp copy-on-write, or direct read-only ext4)
   - `userdata`: 512 MiB (persistent `/data`)
   - `cache`: 64 MiB
-- **`goldfish_fb.c`** — Dynamic-resolution RGB565 framebuffer (`320×480` for phone flavors, `1024×600` for tablet flavors at 160 dpi) → QEMU `DisplaySurface`/VNC with non-stalling 16 ms frame completion.
+- **`goldfish_fb.c`** — Dynamic-resolution RGB565 framebuffer (`320×480` phone, `480×800` ICS, `1024×600` Honeycomb tablet, `320×320` round MiniWear) → QEMU `DisplaySurface`/VNC with non-stalling 16 ms frame completion.
 - **`goldfish_audio.c`** — `/dev/eac` double-buffered 44.1 kHz 16-bit stereo PCM streamed over local `audio0` TCP chardev.
-- **`goldfish_events.c`** — `qwerty` keypad, `KEY_CAMERA` shutter, and 1:1 absolute touchscreen reporting exact bounds via `PAGE_ABSDATA` (compatible with Android 1.6 through 3.2 `InputReader`).
+- **`goldfish_events.c`** — `qwerty` keypad, `KEY_CAMERA` shutter, and 1:1 absolute touchscreen reporting exact bounds via `PAGE_ABSDATA` (compatible with Android 1.6 through 4.4W `InputReader`).
 - **`goldfish_mmc.c`** — SD/MMC block controller mounting sparse FAT32 `sdcard.img` (256 MB – 2 GB) at `/sdcard`.
 - **`goldfish_battery.c`** — Virtual battery/AC power status.
 - **Networking (`smc91c111` + patched `libslirp`)** — Guest `eth0` at `10.0.2.15`, host gateway `10.0.2.2`, DNS `10.0.2.3`, and stock root `adbd` forwarded to loopback.
@@ -31,11 +31,11 @@ Cross-compiled against Android NDK 27 (`aarch64-linux-android28`) into a single 
 ## 3. Kotlin Host App & Host ↔ Guest Bridges (`android-app/`)
 
 - **`EmulatorService.kt`** — Foreground service managing `libqemu.so`, live host Wi-Fi/Mobile Data DNS synchronization (`ConnectivityManager.NetworkCallback` → `<filesDir>/resolv.conf`), and per-flavor loopback ports.
-- **`VncClient.kt` + `EmulatorView.kt`** — Pure-Kotlin RFB 3.8 client with off-UI-thread pointer/key writer (`MiniDroidVncWriter`), aspect-ratio-preserving rendering, soft keyboard IME bridge, and instant PNG framebuffer capture.
+- **`VncClient.kt` + `EmulatorView.kt`** — Pure-Kotlin RFB 3.8 client with off-UI-thread pointer/key writer (`MiniDroidVncWriter`), aspect-ratio-preserving rendering (plus circular watch clip & bezel for MiniWear), soft keyboard IME bridge, and instant PNG framebuffer capture.
 - **`QemudServer.kt` + `VirtualModemServer.kt`** — Multiplexes Android's `qemud` (`/dev/ttyS1`, `android.qemud=ttyS1`) for:
   - `gsm`: Virtual 3G AT modem (`AT+CGACT`, `AT+CGDCONT`, `%CTZV` NITZ clock sync)
   - `sensors`: Live host Accelerometer, Magnetic Field, and Orientation via `SensorManager` (with persistent orientation lock)
-  - `boot-properties` & `hw-control`
+  - `boot-properties` (`qemu.sf.lcd_density`, `dalvik.vm.heapsize`, `ro.emulator.circular`) & `hw-control`
 - **`AudioPlaybackServer.kt`** — Streams raw 44.1 kHz stereo PCM from `goldfish_audio` directly into Android's `AudioTrack`.
 - **`AdbClient.kt` + `SharedStorageActivity.kt` + `SharedHttpServer.kt`** — Pure-Kotlin ADB smart-socket & `SYNC` client for two-way `/sdcard/Shared` file transfer, staged APK installation (`/data/local/tmp/` + `chmod 644` + `pm install -r`), in-app Logcat, and local HTTP file browser (`http://10.0.2.2:<port>/`).
 - **`ImageInstaller.kt` + `Fat32Formatter.kt`** — Versioned ROM extraction (`GUEST_ROM_VERSION`) and pure-Kotlin sparse FAT32 formatter (256 MB – 2 GB in milliseconds).
@@ -53,6 +53,8 @@ Each Gradle product flavor defines a unique `GUEST_PORT_OFFSET` so multiple flav
 | `gingerbread` (2.3) | `id.neotica.minidroid.gingerbread` | `arm926` | `30` | `5931` (`:31`) | `15585` | `15586` | `15588` | `18110` |
 | `honeycomb` (3.2) | `id.neotica.minidroid.honeycomb` | `arm926` | `20` | `5921` (`:21`) | `15575` | `15576` | `15578` | `18100` |
 | `ics` (4.0) | `id.neotica.minidroid.ics` | `cortex-a8` | `40` | `5941` (`:41`) | `15595` | `15596` | `15598` | `18120` |
+| `wear` (MiniWear 4.4W) | `id.neotica.minidroid.wear` | `cortex-a8` | `70` | `5971` (`:71`) | `15625` | `15626` | `15628` | `18150` |
+| `wear71` (MiniWear 7.1) | `id.neotica.minidroid.wear71` | `cortex-a8` | `80` | `5981` (`:81`) | `15635` | `15636` | `15638` | `18160` |
 
 ## 5. ROM Customization (`scripts/inject-system-apk.py`)
 

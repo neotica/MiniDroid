@@ -272,6 +272,10 @@ class EmulatorService : Service() {
                 }
             }
 
+            if (GuestProfile.flavorName == "wear" || GuestProfile.flavorName == "wear71") {
+                startWearFirstBootSetup(proc)
+            }
+
             val exitCode = proc.waitFor()
             try {
                 logThread.join(1000)
@@ -303,6 +307,84 @@ class EmulatorService : Service() {
             updateState(msg, false, msg)
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf()
+        }
+    }
+
+    /**
+     * Android Wear / Wear OS guests boot into a companion-pairing SetupWizard on a fresh
+     * userdata image, and Android 7.1's netd restricts the static eth0 route to UID 0.
+     * Wait for sys.boot_completed over local ADB, install the eth0 routing rule (API 25+),
+     * and on first boot bypass SetupWizard and launch the watch face directly.
+     */
+    private fun startWearFirstBootSetup(proc: Process) {
+        thread(name = "MiniWearFirstBootSetup", isDaemon = true) {
+            val adb = AdbClient()
+            val deadlineMs = System.currentTimeMillis() + 6L * 60L * 1000L
+            while (proc.isAlive && System.currentTimeMillis() < deadlineMs) {
+                try {
+                    Thread.sleep(3000)
+                } catch (_: InterruptedException) {
+                    return@thread
+                }
+                if (!proc.isAlive) return@thread
+                val bootCompleted = try {
+                    adb.shell("getprop sys.boot_completed", timeoutMs = 5_000).trim()
+                } catch (_: Exception) {
+                    ""
+                }
+                if (bootCompleted != "1") continue
+
+                // On Android 7.1 (API 25), netd installs `32000: from all unreachable` after
+                // `23000: uidrange 0-0 lookup main`, blocking non-root apps from using eth0.
+                if (GuestProfile.apiLevel >= 25) {
+                    try {
+                        adb.shell(
+                            "ip rule | grep -q '^22000:' || ip rule add pref 22000 lookup main",
+                            timeoutMs = 10_000
+                        )
+                    } catch (_: Exception) {
+                    }
+                }
+
+                val marker = try {
+                    adb.shell("ls /data/misc/.miniwear_setup_done 2>/dev/null || echo MISSING", timeoutMs = 5_000)
+                } catch (_: Exception) {
+                    continue
+                }
+                if (!marker.contains("MISSING")) {
+                    return@thread
+                }
+
+                try {
+                    if (GuestProfile.apiLevel >= 25) {
+                        adb.shell(
+                            "pm disable com.google.android.wearable.setupwizard; " +
+                                "am force-stop com.google.android.wearable.setupwizard; " +
+                                "settings put global device_provisioned 1; " +
+                                "settings put secure user_setup_complete 1; " +
+                                "settings put global setup_skipped 1; " +
+                                "am start -a android.intent.action.MAIN -c android.intent.category.HOME " +
+                                "-n com.google.android.wearable.app/com.google.android.clockwork.home2.activity.HomeActivity2; " +
+                                "echo 1 > /data/misc/.miniwear_setup_done",
+                            timeoutMs = 180_000
+                        )
+                    } else {
+                        adb.shell(
+                            "settings put global device_provisioned 1; " +
+                                "settings put secure user_setup_complete 1; " +
+                                "pm disable com.google.android.wearable.app/com.google.android.clockwork.home.setup.SyncSettingsActivity; " +
+                                "am broadcast -a com.google.android.clockwork.action.SKIP_SETUP; " +
+                                "am start -a android.intent.action.MAIN -c android.intent.category.HOME " +
+                                "-n com.google.android.wearable.app/com.google.android.clockwork.home.HomeActivity; " +
+                                "echo 1 > /data/misc/.miniwear_setup_done",
+                            timeoutMs = 90_000
+                        )
+                    }
+                    return@thread
+                } catch (_: Exception) {
+                    // Retry if package/activity manager is still warming up on first boot
+                }
+            }
         }
     }
 

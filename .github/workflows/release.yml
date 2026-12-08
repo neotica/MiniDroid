@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [ cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics ]
+        flavor: [ cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics, wear, wear71 ]
 
     steps:
       - name: Checkout repository
@@ -131,7 +131,11 @@ jobs:
           TAG="${{ steps.tag.outputs.tag }}"
           SRC="android-app/app/build/outputs/apk/${{ matrix.flavor }}/debug/app-${{ matrix.flavor }}-debug.apk"
           mkdir -p dist
-          OUT="dist/MiniDroid-${{ matrix.flavor }}-${TAG}-arm64-v8a.apk"
+          case "${{ matrix.flavor }}" in
+            wear)   OUT="dist/MiniWear-${TAG}-arm64-v8a.apk" ;;
+            wear71) OUT="dist/MiniWear-7.1-${TAG}-arm64-v8a.apk" ;;
+            *)      OUT="dist/MiniDroid-${{ matrix.flavor }}-${TAG}-arm64-v8a.apk" ;;
+          esac
           cp "$SRC" "$OUT"
           BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
           "$BUILD_TOOLS/aapt2" dump badging "$OUT" | grep -E "^package:|application-label:"

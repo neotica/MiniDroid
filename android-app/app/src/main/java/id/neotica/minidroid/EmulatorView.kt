@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
+import android.graphics.Path
 import android.graphics.Rect
 import android.graphics.RectF
 import android.text.InputType
@@ -17,7 +18,7 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 
 /**
- * Displays the 320x480 Android 1.6 framebuffer with aspect-ratio preservation,
+ * Displays the guest framebuffer with aspect-ratio preservation,
  * maps touch input 1:1 to Goldfish touchscreen coordinates, and forwards IME/keyboard input.
  */
 class EmulatorView @JvmOverloads constructor(
@@ -31,6 +32,7 @@ class EmulatorView @JvmOverloads constructor(
     private val bitmapLock = Any()
     private val srcRect = Rect(0, 0, GuestProfile.width, GuestProfile.height)
     private val dstRect = RectF()
+    private val circularClipPath = Path()
     private val paint = Paint().apply {
         isFilterBitmap = true
         isAntiAlias = false
@@ -39,6 +41,12 @@ class EmulatorView @JvmOverloads constructor(
         color = Color.parseColor("#2E343E")
         style = Paint.Style.STROKE
         strokeWidth = 2f
+    }
+    private val watchBezelPaint = Paint().apply {
+        color = Color.parseColor("#37474F")
+        style = Paint.Style.STROKE
+        strokeWidth = 8f
+        isAntiAlias = true
     }
     private var lastTouchX = -1
     private var lastTouchY = -1
@@ -77,20 +85,35 @@ class EmulatorView @JvmOverloads constructor(
         if (viewW <= 0 || viewH <= 0) return
         val fbW = bitmap.width.toFloat()
         val fbH = bitmap.height.toFloat()
-        val scale = minOf(viewW / fbW, viewH / fbH)
+        val pad = if (GuestProfile.isCircular) 16f else 0f
+        val availW = (viewW - pad * 2f).coerceAtLeast(1f)
+        val availH = (viewH - pad * 2f).coerceAtLeast(1f)
+        val scale = minOf(availW / fbW, availH / fbH)
         val drawW = fbW * scale
         val drawH = fbH * scale
         val left = (viewW - drawW) / 2f
         val top = (viewH - drawH) / 2f
         dstRect.set(left, top, left + drawW, top + drawH)
+        circularClipPath.reset()
+        if (GuestProfile.isCircular) {
+            circularClipPath.addOval(dstRect, Path.Direction.CW)
+        }
     }
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         synchronized(bitmapLock) {
             if (dstRect.isEmpty) updateDstRect(width, height)
-            canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
-            canvas.drawRect(dstRect, borderPaint)
+            if (GuestProfile.isCircular) {
+                val save = canvas.save()
+                canvas.clipPath(circularClipPath)
+                canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
+                canvas.restoreToCount(save)
+                canvas.drawOval(dstRect, watchBezelPaint)
+            } else {
+                canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
+                canvas.drawRect(dstRect, borderPaint)
+            }
         }
     }
 

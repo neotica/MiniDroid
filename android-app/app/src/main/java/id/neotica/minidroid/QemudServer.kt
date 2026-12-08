@@ -49,7 +49,7 @@ class QemudServer(
         private var activeInstance: QemudServer? = null
 
         fun isPortraitLocked(context: Context): Boolean {
-            val defaultLocked = GuestProfile.width > GuestProfile.height
+            val defaultLocked = GuestProfile.width > GuestProfile.height || GuestProfile.isCircular
             return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
                 .getBoolean(KEY_LOCK_PORTRAIT, defaultLocked)
         }
@@ -409,10 +409,13 @@ class QemudServer(
                                             GuestProfile.ramMb >= 256 -> "24m"
                                             else -> "16m"
                                         }
-                                        val props = listOf(
-                                            "qemu.sf.lcd_density=160",
+                                        val props = mutableListOf(
+                                            "qemu.sf.lcd_density=${GuestProfile.lcdDensity}",
                                             "dalvik.vm.heapsize=$heapSize"
                                         )
+                                        if (GuestProfile.isCircular) {
+                                            props.add("ro.emulator.circular=true")
+                                        }
                                         for (prop in props) {
                                             sendPacket(ch.id, prop.toByteArray(Charsets.US_ASCII), framed = true)
                                         }

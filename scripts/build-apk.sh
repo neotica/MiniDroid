@@ -36,5 +36,8 @@ else
     gradle "$TASK"
 fi
 
-echo "=== MiniDroid ($FLAVOR) APK ready ==="
+case "$FLAVOR" in
+    wear*) echo "=== MiniWear ($FLAVOR) APK ready ===" ;;
+    *)     echo "=== MiniDroid ($FLAVOR) APK ready ===" ;;
+esac
 ls -lh "$APP/app/build/outputs/apk/$FLAVOR/debug/app-$FLAVOR-debug.apk"

@@ -304,7 +304,8 @@ class MainActivity : AppCompatActivity() {
             onConnected = { w, h ->
                 EmulatorService.updateRunningNotification("${GuestProfile.osName} (${w}×${h}) • Tap to return")
                 runOnUiThread {
-                    statusText.text = "${GuestProfile.osName} (${w}×${h}) • Tap Menu to unlock"
+                    val hint = if (GuestProfile.isCircular) "Swipe or tap to interact" else "Tap Menu to unlock"
+                    statusText.text = "${GuestProfile.osName} (${w}×${h}) • $hint"
                 }
             },
             onFrame = { pixels, w, h ->
@@ -614,7 +615,11 @@ class MainActivity : AppCompatActivity() {
     private fun takeScreenshot() {
         val bmp = emulatorView.captureFramebuffer()
         val stamp = SimpleDateFormat("yyyyMMdd_HHmmss", Locale.US).format(Date())
-        val fileName = "MiniDroid_${GuestProfile.flavorName}_$stamp.png"
+        val fileName = when (GuestProfile.flavorName) {
+            "wear" -> "MiniWear_$stamp.png"
+            "wear71" -> "MiniWear71_$stamp.png"
+            else -> "MiniDroid_${GuestProfile.flavorName}_$stamp.png"
+        }
 
         thread(name = "TakeScreenshot", isDaemon = true) {
             try {

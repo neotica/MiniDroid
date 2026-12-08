@@ -14,6 +14,8 @@ android {
         versionCode = 21
         versionName = "0.2.11"
         manifestPlaceholders["screenOrientation"] = "unspecified"
+        buildConfigField("int", "GUEST_LCD_DENSITY", "160")
+        buildConfigField("boolean", "GUEST_IS_CIRCULAR", "false")
 
         ndk {
             abiFilters += listOf("arm64-v8a")
@@ -185,6 +187,56 @@ android {
                 "String",
                 "GUEST_KERNEL_APPEND",
                 "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1 qemu.gles=0\""
+            )
+        }
+
+        create("wear") {
+            dimension = "guest"
+            applicationIdSuffix = ".wear"
+            manifestPlaceholders["appLabel"] = "MiniWear"
+            buildConfigField("String", "GUEST_APP_TITLE", "\"MiniWear\"")
+            buildConfigField("String", "GUEST_OS_NAME", "\"Android Wear 4.4W\"")
+            buildConfigField("String", "GUEST_CODENAME", "\"KitKat Wear\"")
+            buildConfigField("String", "GUEST_EMOJI", "\"\u231A\"")
+            buildConfigField("String", "GUEST_ACCENT_COLOR", "\"#00897B\"")
+            buildConfigField("int", "GUEST_API_LEVEL", "20")
+            buildConfigField("String", "GUEST_CPU", "\"cortex-a8\"")
+            buildConfigField("int", "GUEST_RAM_MB", "512")
+            buildConfigField("int", "GUEST_WIDTH", "320")
+            buildConfigField("int", "GUEST_HEIGHT", "320")
+            buildConfigField("int", "GUEST_LCD_DENSITY", "240")
+            buildConfigField("boolean", "GUEST_IS_CIRCULAR", "true")
+            buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "70")
+            buildConfigField(
+                "String",
+                "GUEST_KERNEL_APPEND",
+                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1 qemu.gles=0\""
+            )
+        }
+
+        create("wear71") {
+            dimension = "guest"
+            applicationIdSuffix = ".wear71"
+            manifestPlaceholders["appLabel"] = "MiniWear 7.1"
+            buildConfigField("String", "GUEST_APP_TITLE", "\"MiniWear 7.1\"")
+            buildConfigField("String", "GUEST_OS_NAME", "\"Wear OS 7.1\"")
+            buildConfigField("String", "GUEST_CODENAME", "\"Nougat Wear\"")
+            buildConfigField("String", "GUEST_EMOJI", "\"\u231A\"")
+            buildConfigField("String", "GUEST_ACCENT_COLOR", "\"#2962FF\"")
+            buildConfigField("int", "GUEST_API_LEVEL", "25")
+            buildConfigField("String", "GUEST_CPU", "\"cortex-a8\"")
+            buildConfigField("int", "GUEST_RAM_MB", "512")
+            buildConfigField("int", "GUEST_WIDTH", "320")
+            buildConfigField("int", "GUEST_HEIGHT", "320")
+            buildConfigField("int", "GUEST_LCD_DENSITY", "240")
+            buildConfigField("boolean", "GUEST_IS_CIRCULAR", "true")
+            buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "80")
+            buildConfigField(
+                "String",
+                "GUEST_KERNEL_APPEND",
+                "\"qemu=1 androidboot.hardware=goldfish androidboot.selinux=permissive console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1 qemu.gles=0\""
             )
         }
     }
