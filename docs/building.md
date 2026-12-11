@@ -47,6 +47,7 @@ This downloads QEMU 11.1.3 (if not already present), applies the Goldfish board 
 ./scripts/build-apk.sh ics         # Android 4.0 -> id.neotica.minidroid.ics
 ./scripts/build-apk.sh wear        # Android Wear 4.4W (MiniWear) -> id.neotica.minidroid.wear
 ./scripts/build-apk.sh wear71      # Wear OS 7.1 (MiniWear 7.1) -> id.neotica.minidroid.wear71
+./scripts/build-apk.sh hub         # MiniDroid Hub launcher -> id.neotica.minidroid.hub
 ```
 
 `scripts/build-apk.sh` automatically invokes `scripts/prepare-rom.sh <flavor>` if that flavor's ROM images aren't packed yet (downloading Google's official SDK image + latest `neotica/HoloMarket` release APK and injecting HoloMarket into `system.img`).

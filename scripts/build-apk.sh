@@ -2,10 +2,23 @@
 set -euo pipefail
 
 FLAVOR="${1:-donut}"
-FLAVOR_CAP="$(printf '%s' "$FLAVOR" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
-
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 APP="$ROOT/android-app"
+
+if [ "$FLAVOR" = "hub" ]; then
+    cd "$APP"
+    if [ -x "./gradlew" ]; then
+        ./gradlew :hub:assembleDebug
+    else
+        gradle :hub:assembleDebug
+    fi
+    echo "=== MiniDroid Hub APK ready ==="
+    ls -lh "$APP/hub/build/outputs/apk/debug/hub-debug.apk"
+    exit 0
+fi
+
+FLAVOR_CAP="$(printf '%s' "$FLAVOR" | awk '{print toupper(substr($0,1,1)) substr($0,2)}')"
+
 IMG="$ROOT/images"
 ASSETS="$APP/app/src/$FLAVOR/assets/images"
 KEYMAPS="$APP/app/src/main/assets/keymaps"

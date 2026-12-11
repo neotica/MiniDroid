@@ -22,6 +22,8 @@ Each Android version builds as its own standalone APK with a separate package ID
 | **MiniWear** | Android Wear 4.4W.2 (KitKat Wear, API 20) | `id.neotica.minidroid.wear` | ARMv7 (`cortex-a8`) / 512 MB | 320×320 (Round, 240 dpi) |
 | **MiniWear 7.1** | Wear OS 7.1 / Android Wear 2.0 (Nougat Wear, API 25) | `id.neotica.minidroid.wear71` | ARMv7 (`cortex-a8`) / 512 MB | 320×320 (Round, 240 dpi) |
 
+> **MiniDroid Hub** (`id.neotica.minidroid.hub`) is an optional lightweight launcher app that lists all MiniDroid & MiniWear versions, shows each installed flavor's version and update status against the latest release, and launches any installed flavor in one tap.
+
 ## Features
 
 - **Built-in [HoloMarket](https://github.com/neotica/HoloMarket):** Pre-installed in `/system/app` and pinned on the Home screen next to Browser.

@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Dark slate rounded square background -->
+    <path
+        android:fillColor="#1A1E24"
+        android:pathData="M20,0 L88,0 A20,20 0 0 1 108,20 L108,88 A20,20 0 0 1 88,108 L20,108 A20,20 0 0 1 0,88 L0,20 A20,20 0 0 1 20,0 Z" />
+
+    <!-- Subtle top-left accent glow -->
+    <path
+        android:fillColor="#232A33"
+        android:pathData="M20,4 L88,4 A16,16 0 0 1 104,20 L104,54 L4,54 L4,20 A16,16 0 0 1 20,4 Z" />
+
+    <!-- 2x2 Hub launcher tiles representing MiniDroid flavors -->
+    <!-- Top-left: MiniDroid Green -->
+    <path
+        android:fillColor="#8BC34A"
+        android:pathData="M24,22 L46,22 A6,6 0 0 1 52,28 L52,46 A6,6 0 0 1 46,52 L24,52 A6,6 0 0 1 18,46 L18,28 A6,6 0 0 1 24,22 Z" />
+
+    <!-- Top-right: Donut / Gingerbread Warm Orange -->
+    <path
+        android:fillColor="#FF7043"
+        android:pathData="M62,22 L84,22 A6,6 0 0 1 90,28 L90,46 A6,6 0 0 1 84,52 L62,52 A6,6 0 0 1 56,46 L56,28 A6,6 0 0 1 62,22 Z" />
+
+    <!-- Bottom-left: ICS / Wear 7.1 Blue -->
+    <path
+        android:fillColor="#2962FF"
+        android:pathData="M24,58 L46,58 A6,6 0 0 1 52,64 L52,82 A6,6 0 0 1 46,88 L24,88 A6,6 0 0 1 18,82 L18,64 A6,6 0 0 1 24,58 Z" />
+
+    <!-- Bottom-right: MiniWear Teal Circle (watch) -->
+    <path
+        android:fillColor="#00897B"
+        android:pathData="M73,58 A15,15 0 1 1 72.99,58 Z" />
+    <path
+        android:fillColor="#E0F2F1"
+        android:pathData="M73,65 L73,73 L79,76"
+        android:strokeColor="#E0F2F1"
+        android:strokeWidth="2.8"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+</vector>
