@@ -33,6 +33,18 @@ class HubActivity : AppCompatActivity() {
     private var latestRelease: ReleaseInfo? = null
     @Volatile
     private var isFetchingRelease = false
+    @Volatile
+    private var runningFlavorIds: Set<String> = emptySet()
+    @Volatile
+    private var isPollingRunning = false
+    private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+    private val runningPollRunnable = object : Runnable {
+        override fun run() {
+            if (!isPollingRunning) return
+            probeRunningFlavors()
+            mainHandler.postDelayed(this, 2_500L)
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -108,12 +120,41 @@ class HubActivity : AppCompatActivity() {
 
     override fun onResume() {
         super.onResume()
-        // Re-scan installed apps immediately when returning from installing/updating an APK
+        // Re-scan installed apps and live running VMs when returning to Hub
         renderList()
+        isPollingRunning = true
+        mainHandler.removeCallbacks(runningPollRunnable)
+        mainHandler.post(runningPollRunnable)
+    }
+
+    override fun onPause() {
+        isPollingRunning = false
+        mainHandler.removeCallbacks(runningPollRunnable)
+        super.onPause()
+    }
+
+    private fun probeRunningFlavors() {
+        thread(name = "HubRunningProbe", isDaemon = true) {
+            val active = LinkedHashSet<String>()
+            for (spec in MiniDroidCatalog.all) {
+                if (MiniDroidCatalog.isFlavorRunning(spec)) {
+                    active.add(spec.id)
+                }
+            }
+            if (active != runningFlavorIds) {
+                runningFlavorIds = active
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        renderList()
+                    }
+                }
+            }
+        }
     }
 
     private fun refreshAll(fetchRemote: Boolean) {
         renderList()
+        probeRunningFlavors()
         if (!fetchRemote || isFetchingRelease) return
         isFetchingRelease = true
         refreshButton.isEnabled = false
@@ -138,6 +179,7 @@ class HubActivity : AppCompatActivity() {
         val targetVersion = latestRelease?.cleanVersion ?: BuildConfig.VERSION_NAME
         var installedCount = 0
         var outdatedCount = 0
+        val activeIds = runningFlavorIds
 
         val installedInfos = MiniDroidCatalog.all.associate { spec ->
             spec.id to getInstalledPackageInfo(spec.packageName)
@@ -154,13 +196,15 @@ class HubActivity : AppCompatActivity() {
             }
         }
 
+        val runningCount = MiniDroidCatalog.all.count { installedInfos[it.id] != null && activeIds.contains(it.id) }
         val latestLabel = if (latestRelease != null) "Latest: v$targetVersion" else "Hub: v$targetVersion"
         val updatePart = when {
             installedCount == 0 -> "Tap any version to download"
             outdatedCount > 0 -> "$outdatedCount update${if (outdatedCount == 1) "" else "s"} available"
             else -> "All up to date"
         }
-        summaryText.text = "$installedCount/${MiniDroidCatalog.all.size} installed \u2022 $updatePart \u2022 $latestLabel"
+        val runningPart = if (runningCount > 0) " \u2022 $runningCount running" else ""
+        summaryText.text = "$installedCount/${MiniDroidCatalog.all.size} installed$runningPart \u2022 $updatePart \u2022 $latestLabel"
 
         for (category in DeviceCategory.entries) {
             val specs = MiniDroidCatalog.all.filter { it.category == category }
@@ -176,7 +220,14 @@ class HubActivity : AppCompatActivity() {
             })
 
             for (spec in specs) {
-                listContainer.addView(buildFlavorCard(spec, installedInfos[spec.id], targetVersion))
+                listContainer.addView(
+                    buildFlavorCard(
+                        spec = spec,
+                        pkgInfo = installedInfos[spec.id],
+                        isRunning = activeIds.contains(spec.id),
+                        targetVersion = targetVersion
+                    )
+                )
             }
         }
 
@@ -192,9 +243,11 @@ class HubActivity : AppCompatActivity() {
     private fun buildFlavorCard(
         spec: FlavorSpec,
         pkgInfo: PackageInfo?,
+        isRunning: Boolean,
         targetVersion: String
     ): View {
         val isInstalled = pkgInfo != null
+        val isOpen = isInstalled && isRunning
         val installedVer = pkgInfo?.versionName?.trim().orEmpty()
         val isOutdated = isInstalled && MiniDroidCatalog.compareVersions(installedVer, targetVersion) < 0
         val accent = parseColorSafe(spec.accentColorHex, Color.parseColor("#8BC34A"))
@@ -207,9 +260,12 @@ class HubActivity : AppCompatActivity() {
                 cornerRadius = dp(12).toFloat()
                 setStroke(
                     dp(1),
-                    if (isOutdated) Color.parseColor("#FFB300")
-                    else if (isInstalled) Color.parseColor("#2B3440")
-                    else Color.parseColor("#222831")
+                    when {
+                        isOpen -> Color.parseColor("#66BB6A")
+                        isOutdated -> Color.parseColor("#FFB300")
+                        isInstalled -> Color.parseColor("#2B3440")
+                        else -> Color.parseColor("#222831")
+                    }
                 )
             }
             setPadding(dp(12), dp(12), dp(12), dp(12))
@@ -354,6 +410,22 @@ class HubActivity : AppCompatActivity() {
             }
         }
         versionLine.addView(statusBadge)
+        if (isOpen) {
+            versionLine.addView(TextView(this).apply {
+                text = "\u25CF Running"
+                textSize = 10.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#A5D6A7"))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#1B3B22"))
+                    cornerRadius = dp(6).toFloat()
+                    setStroke(dp(1), Color.parseColor("#43A047"))
+                }
+                setPadding(dp(7), dp(2), dp(7), dp(2))
+            }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(6)
+            })
+        }
         infoCol.addView(versionLine, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6)
         })
@@ -364,13 +436,23 @@ class HubActivity : AppCompatActivity() {
 
         // Right action button
         val actionBtn = TextView(this).apply {
-            text = if (isInstalled) "Launch" else "Get"
+            text = when {
+                isOpen -> "Open"
+                isInstalled -> "Launch"
+                else -> "Get"
+            }
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             gravity = Gravity.CENTER
             setTextColor(if (isInstalled) Color.parseColor("#101610") else Color.parseColor("#D5DCE6"))
             background = GradientDrawable().apply {
-                setColor(if (isInstalled) Color.parseColor("#9CCC65") else Color.parseColor("#27303C"))
+                setColor(
+                    when {
+                        isOpen -> Color.parseColor("#66BB6A")
+                        isInstalled -> Color.parseColor("#9CCC65")
+                        else -> Color.parseColor("#27303C")
+                    }
+                )
                 cornerRadius = dp(8).toFloat()
             }
             setPadding(dp(12), dp(8), dp(12), dp(8))

@@ -2,6 +2,8 @@ package id.neotica.minidroid.hub
 
 import org.json.JSONObject
 import java.net.HttpURLConnection
+import java.net.InetSocketAddress
+import java.net.Socket
 import java.net.URL
 
 enum class DeviceCategory(val label: String) {
@@ -20,8 +22,12 @@ data class FlavorSpec(
     val packageName: String,
     val displaySummary: String,
     val category: DeviceCategory,
-    val releaseApkPrefix: String
-)
+    val releaseApkPrefix: String,
+    val portOffset: Int
+) {
+    /** Loopback port bound by EmulatorService's SharedHttpServer while the VM is running. */
+    val httpProbePort: Int get() = 18080 + portOffset
+}
 
 data class ReleaseInfo(
     val tagName: String,
@@ -47,7 +53,8 @@ object MiniDroidCatalog {
             packageName = "id.neotica.minidroid.cupcake",
             displaySummary = "320\u00D7480 \u2022 ARMv5 \u2022 128 MB",
             category = DeviceCategory.PHONE_TABLET,
-            releaseApkPrefix = "MiniDroid-cupcake-"
+            releaseApkPrefix = "MiniDroid-cupcake-",
+            portOffset = 50
         ),
         FlavorSpec(
             id = "donut",
@@ -60,7 +67,8 @@ object MiniDroidCatalog {
             packageName = "id.neotica.minidroid.donut",
             displaySummary = "320\u00D7480 \u2022 ARMv5 \u2022 128 MB",
             category = DeviceCategory.PHONE_TABLET,
-            releaseApkPrefix = "MiniDroid-donut-"
+            releaseApkPrefix = "MiniDroid-donut-",
+            portOffset = 0
         ),
         FlavorSpec(
             id = "eclair",
@@ -73,7 +81,8 @@ object MiniDroidCatalog {
             packageName = "id.neotica.minidroid.eclair",
             displaySummary = "320\u00D7480 \u2022 ARMv5 \u2022 256 MB",
             category = DeviceCategory.PHONE_TABLET,
-            releaseApkPrefix = "MiniDroid-eclair-"
+            releaseApkPrefix = "MiniDroid-eclair-",
+            portOffset = 60
         ),
         FlavorSpec(
             id = "froyo",
@@ -86,7 +95,8 @@ object MiniDroidCatalog {
             packageName = "id.neotica.minidroid.froyo",
             displaySummary = "320\u00D7480 \u2022 ARMv5 \u2022 256 MB",
             category = DeviceCategory.PHONE_TABLET,
-            releaseApkPrefix = "MiniDroid-froyo-"
+            releaseApkPrefix = "MiniDroid-froyo-",
+            portOffset = 10
         ),
         FlavorSpec(
             id = "gingerbread",
@@ -99,7 +109,8 @@ object MiniDroidCatalog {
             packageName = "id.neotica.minidroid.gingerbread",
             displaySummary = "320\u00D7480 \u2022 ARMv5 \u2022 256 MB",
             category = DeviceCategory.PHONE_TABLET,
-            releaseApkPrefix = "MiniDroid-gingerbread-"
+            releaseApkPrefix = "MiniDroid-gingerbread-",
+            portOffset = 30
         ),
         FlavorSpec(
             id = "honeycomb",
@@ -112,7 +123,8 @@ object MiniDroidCatalog {
             packageName = "id.neotica.minidroid.honeycomb",
             displaySummary = "1024\u00D7600 \u2022 ARMv5 \u2022 512 MB",
             category = DeviceCategory.PHONE_TABLET,
-            releaseApkPrefix = "MiniDroid-honeycomb-"
+            releaseApkPrefix = "MiniDroid-honeycomb-",
+            portOffset = 20
         ),
         FlavorSpec(
             id = "ics",
@@ -125,7 +137,8 @@ object MiniDroidCatalog {
             packageName = "id.neotica.minidroid.ics",
             displaySummary = "480\u00D7800 \u2022 ARMv7 \u2022 512 MB",
             category = DeviceCategory.PHONE_TABLET,
-            releaseApkPrefix = "MiniDroid-ics-"
+            releaseApkPrefix = "MiniDroid-ics-",
+            portOffset = 40
         ),
         FlavorSpec(
             id = "wear",
@@ -138,7 +151,8 @@ object MiniDroidCatalog {
             packageName = "id.neotica.minidroid.wear",
             displaySummary = "320\u00D7320 Round \u2022 ARMv7 \u2022 512 MB",
             category = DeviceCategory.WEAR,
-            releaseApkPrefix = "MiniWear-v"
+            releaseApkPrefix = "MiniWear-v",
+            portOffset = 70
         ),
         FlavorSpec(
             id = "wear71",
@@ -151,9 +165,25 @@ object MiniDroidCatalog {
             packageName = "id.neotica.minidroid.wear71",
             displaySummary = "320\u00D7320 Round \u2022 ARMv7 \u2022 512 MB",
             category = DeviceCategory.WEAR,
-            releaseApkPrefix = "MiniWear-7.1-"
+            releaseApkPrefix = "MiniWear-7.1-",
+            portOffset = 80
         )
     )
+
+    /**
+     * Checks whether a flavor's EmulatorService is currently running by probing its
+     * per-flavor loopback SharedHttpServer port (127.0.0.1:(18080 + portOffset)).
+     */
+    fun isFlavorRunning(spec: FlavorSpec): Boolean {
+        return try {
+            Socket().use { sock ->
+                sock.connect(InetSocketAddress("127.0.0.1", spec.httpProbePort), 120)
+                true
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
 
     /**
      * Compares dotted semantic version strings (e.g. "0.2.11" vs "0.2.12").
