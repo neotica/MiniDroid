@@ -224,6 +224,9 @@ class MainActivity : AppCompatActivity() {
 
         setContentView(root)
         applyOrientationChrome(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
+        if (GuestProfile.flavorName == "sooner") {
+            setDpadVisible(true)
+        }
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -304,7 +307,11 @@ class MainActivity : AppCompatActivity() {
             onConnected = { w, h ->
                 EmulatorService.updateRunningNotification("${GuestProfile.osName} (${w}×${h}) • Tap to return")
                 runOnUiThread {
-                    val hint = if (GuestProfile.isCircular) "Swipe or tap to interact" else "Tap Menu to unlock"
+                    val hint = when {
+                        GuestProfile.isCircular -> "Swipe or tap to interact"
+                        GuestProfile.flavorName == "sooner" -> "Use D-Pad or tap to interact"
+                        else -> "Tap Menu to unlock"
+                    }
                     statusText.text = "${GuestProfile.osName} (${w}×${h}) • $hint"
                 }
             },

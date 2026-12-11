@@ -562,10 +562,11 @@ class EmulatorService : Service() {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
         }
+        val apiLabel = if (GuestProfile.apiLevel > 0) "API ${GuestProfile.apiLevel}" else "M3-rc37"
         builder
             .setContentTitle(title)
             .setContentText(text)
-            .setSubText("${GuestProfile.codename} • API ${GuestProfile.apiLevel}")
+            .setSubText("${GuestProfile.codename} • $apiLabel")
             .setSmallIcon(R.drawable.ic_stat_minidroid)
             .setColor(accentColor)
             .setContentIntent(openIntent)

@@ -338,7 +338,7 @@ class HubActivity : AppCompatActivity() {
             ellipsize = TextUtils.TruncateAt.END
         })
         titleRow.addView(TextView(this).apply {
-            text = "API ${spec.apiLevel}"
+            text = if (spec.apiLevel > 0) "API ${spec.apiLevel}" else "M3"
             textSize = 10f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)

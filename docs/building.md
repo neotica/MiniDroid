@@ -38,6 +38,8 @@ This downloads QEMU 11.1.3 (if not already present), applies the Goldfish board 
 ## 2. Build a Flavor APK
 
 ```bash
+./scripts/build-apk.sh sooner      # Android M3 (Sooner) -> id.neotica.minidroid.sooner
+./scripts/build-apk.sh base        # Android 1.0 (Base) -> id.neotica.minidroid.base
 ./scripts/build-apk.sh cupcake     # Android 1.5 -> id.neotica.minidroid.cupcake
 ./scripts/build-apk.sh donut       # Android 1.6 -> id.neotica.minidroid.donut
 ./scripts/build-apk.sh eclair      # Android 2.1 -> id.neotica.minidroid.eclair

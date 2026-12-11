@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [ cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics, wear, wear71 ]
+        flavor: [ sooner, base, cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics, wear, wear71 ]
 
     steps:
       - name: Checkout repository
@@ -132,6 +132,7 @@ jobs:
           SRC="android-app/app/build/outputs/apk/${{ matrix.flavor }}/debug/app-${{ matrix.flavor }}-debug.apk"
           mkdir -p dist
           case "${{ matrix.flavor }}" in
+            base)   OUT="dist/MiniDroid-1.0-${TAG}-arm64-v8a.apk" ;;
             wear)   OUT="dist/MiniWear-${TAG}-arm64-v8a.apk" ;;
             wear71) OUT="dist/MiniWear-7.1-${TAG}-arm64-v8a.apk" ;;
             *)      OUT="dist/MiniDroid-${{ matrix.flavor }}-${TAG}-arm64-v8a.apk" ;;

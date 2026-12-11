@@ -1,6 +1,6 @@
 # MiniDroid
 
-Run classic 32-bit Android (**Cupcake 1.5**, **Donut 1.6**, **Eclair 2.1**, **Froyo 2.2**, **Gingerbread 2.3**, **Honeycomb 3.2**, **Ice Cream Sandwich 4.0**, **Android Wear 4.4W** as **MiniWear**, and **Wear OS 7.1** as **MiniWear 7.1**) natively on modern 64-bit Android phones (`arm64-v8a`, Android 9+) — including newer 64-bit-only chips that dropped 32-bit ARM support.
+Run classic 32-bit Android (**Sooner M3**, **Android 1.0**, **Cupcake 1.5**, **Donut 1.6**, **Eclair 2.1**, **Froyo 2.2**, **Gingerbread 2.3**, **Honeycomb 3.2**, **Ice Cream Sandwich 4.0**, **Android Wear 4.4W** as **MiniWear**, and **Wear OS 7.1** as **MiniWear 7.1**) natively on modern 64-bit Android phones (`arm64-v8a`, Android 9+) — including newer 64-bit-only chips that dropped 32-bit ARM support.
 
 Powered by a custom **QEMU 11.1.3** Goldfish ARM engine packaged as a self-contained Android app.
 
@@ -12,6 +12,8 @@ Each Android version builds as its own standalone APK with a separate package ID
 
 | Flavor | Guest OS | Package ID | CPU / RAM | Display |
 | --- | --- | --- | --- | --- |
+| **MiniDroid Sooner** | Android M3 (`m3-rc37`, Dec 2007) | `id.neotica.minidroid.sooner` | ARMv5 / 128 MB | 320×240 (QVGA-L, D-Pad) |
+| **MiniDroid 1.0** | Android 1.0 (Base, API 1) | `id.neotica.minidroid.base` | ARMv5 / 128 MB | 320×480 |
 | **MiniDroid 1.5** | Android 1.5 (Cupcake, API 3) | `id.neotica.minidroid.cupcake` | ARMv5 / 128 MB | 320×480 |
 | **MiniDroid 1.6** | Android 1.6 (Donut, API 4) | `id.neotica.minidroid.donut` | ARMv5 / 128 MB | 320×480 |
 | **MiniDroid 2.1** | Android 2.1 (Eclair, API 7) | `id.neotica.minidroid.eclair` | ARMv5 / 256 MB | 320×480 |

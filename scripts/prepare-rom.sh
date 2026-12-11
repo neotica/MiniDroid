@@ -2,11 +2,13 @@
 set -euo pipefail
 
 # Fetches official Android SDK emulator images for a MiniDroid / MiniWear flavor
-# (cupcake | donut | eclair | froyo | gingerbread | honeycomb | ics | wear | wear71),
-# injects neotica/HoloMarket into YAFFS2 /system images, and packs compressed
+# (sooner | base | cupcake | donut | eclair | froyo | gingerbread | honeycomb | ics | wear | wear71),
+# injects neotica/HoloMarket into YAFFS2 /system images (API 3+), and packs compressed
 # images into android-app/app/src/<flavor>/assets/images/.
 #
 # Usage:
+#   ./scripts/prepare-rom.sh sooner
+#   ./scripts/prepare-rom.sh base
 #   ./scripts/prepare-rom.sh cupcake
 #   ./scripts/prepare-rom.sh donut
 #   ./scripts/prepare-rom.sh eclair
@@ -28,6 +30,25 @@ SDK_URLS=()
 HEAP_SIZE=""
 SKIP_HOLOMARKET=0
 case "$FLAVOR" in
+    sooner)
+        SDK_URLS=(
+            "https://archive.org/download/android_1.x_sdk_archive/Android%201.0/m3-rc37/android_sdk_windows_m3-rc37a.zip"
+            "https://archive.org/download/android_1.x_sdk_archive/Android%201.0/m3-rc22/android_sdk_linux_m3-rc22a.zip"
+            "https://archive.org/download/android_1.x_sdk_archive/Android%201.0/m3-rc20/android_sdk_linux_m3-rc20a.zip"
+        )
+        SDK_ZIP="$IMG/android_sdk_m3-rc37a.zip"
+        DEFAULT_SCREEN=0
+        SKIP_HOLOMARKET=1
+        ;;
+    base)
+        SDK_URLS=(
+            "https://archive.org/download/android_1.x_sdk_archive/Android%201.0/1.0_r2/android-sdk-linux_x86-1.0_r2.zip"
+            "https://archive.org/download/android_1.x_sdk_archive/Android%201.0/1.0_r1/android-sdk-linux_x86-1.0_r1.zip"
+        )
+        SDK_ZIP="$IMG/android-sdk-linux_x86-1.0_r2.zip"
+        DEFAULT_SCREEN=1
+        SKIP_HOLOMARKET=1
+        ;;
     cupcake)
         SDK_URLS=(
             "https://dl.google.com/android/repository/android-1.5_r04-linux.zip"
@@ -109,7 +130,7 @@ case "$FLAVOR" in
         SKIP_HOLOMARKET=1
         ;;
     *)
-        echo "Unsupported flavor: $FLAVOR (supported: cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics, wear, wear71)" >&2
+        echo "Unsupported flavor: $FLAVOR (supported: sooner, base, cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics, wear, wear71)" >&2
         exit 1
         ;;
 esac

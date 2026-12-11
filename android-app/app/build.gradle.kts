@@ -28,6 +28,52 @@ android {
 
     flavorDimensions += "guest"
     productFlavors {
+        create("sooner") {
+            dimension = "guest"
+            applicationIdSuffix = ".sooner"
+            manifestPlaceholders["appLabel"] = "MiniDroid Sooner"
+            buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid Sooner\"")
+            buildConfigField("String", "GUEST_OS_NAME", "\"Android M3\"")
+            buildConfigField("String", "GUEST_CODENAME", "\"Sooner\"")
+            buildConfigField("String", "GUEST_EMOJI", "\"\uD83E\uDD16\"")
+            buildConfigField("String", "GUEST_ACCENT_COLOR", "\"#546E7A\"")
+            buildConfigField("int", "GUEST_API_LEVEL", "0")
+            buildConfigField("String", "GUEST_CPU", "\"arm926\"")
+            buildConfigField("int", "GUEST_RAM_MB", "128")
+            buildConfigField("int", "GUEST_WIDTH", "320")
+            buildConfigField("int", "GUEST_HEIGHT", "240")
+            buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "90")
+            buildConfigField(
+                "String",
+                "GUEST_KERNEL_APPEND",
+                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1\""
+            )
+        }
+
+        create("base") {
+            dimension = "guest"
+            applicationIdSuffix = ".base"
+            manifestPlaceholders["appLabel"] = "MiniDroid 1.0"
+            buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid 1.0\"")
+            buildConfigField("String", "GUEST_OS_NAME", "\"Android 1.0\"")
+            buildConfigField("String", "GUEST_CODENAME", "\"Base\"")
+            buildConfigField("String", "GUEST_EMOJI", "\"\uD83C\uDF4E\"")
+            buildConfigField("String", "GUEST_ACCENT_COLOR", "\"#7CB342\"")
+            buildConfigField("int", "GUEST_API_LEVEL", "1")
+            buildConfigField("String", "GUEST_CPU", "\"arm926\"")
+            buildConfigField("int", "GUEST_RAM_MB", "128")
+            buildConfigField("int", "GUEST_WIDTH", "320")
+            buildConfigField("int", "GUEST_HEIGHT", "480")
+            buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "100")
+            buildConfigField(
+                "String",
+                "GUEST_KERNEL_APPEND",
+                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+            )
+        }
+
         create("cupcake") {
             dimension = "guest"
             applicationIdSuffix = ".cupcake"

@@ -43,6 +43,34 @@ object MiniDroidCatalog {
 
     val all: List<FlavorSpec> = listOf(
         FlavorSpec(
+            id = "sooner",
+            title = "MiniDroid Sooner",
+            osName = "Android M3",
+            codename = "Sooner",
+            apiLevel = 0,
+            emoji = "\uD83E\uDD16",
+            accentColorHex = "#546E7A",
+            packageName = "id.neotica.minidroid.sooner",
+            displaySummary = "320\u00D7240 \u2022 ARMv5 \u2022 128 MB",
+            category = DeviceCategory.PHONE_TABLET,
+            releaseApkPrefix = "MiniDroid-sooner-",
+            portOffset = 90
+        ),
+        FlavorSpec(
+            id = "base",
+            title = "MiniDroid 1.0",
+            osName = "Android 1.0",
+            codename = "Base",
+            apiLevel = 1,
+            emoji = "\uD83C\uDF4E",
+            accentColorHex = "#7CB342",
+            packageName = "id.neotica.minidroid.base",
+            displaySummary = "320\u00D7480 \u2022 ARMv5 \u2022 128 MB",
+            category = DeviceCategory.PHONE_TABLET,
+            releaseApkPrefix = "MiniDroid-1.0-",
+            portOffset = 100
+        ),
+        FlavorSpec(
             id = "cupcake",
             title = "MiniDroid 1.5",
             osName = "Android 1.5",

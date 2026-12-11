@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MiniDroid Sooner (Android M3-rc37, Dec 2007) launcher icon with bottom-right prototype phone badge -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background -->
+    <path
+        android:fillColor="#1B2218"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- MiniDroid Bugdroid -->
+    <path
+        android:fillColor="#8BC34A"
+        android:pathData="M31,45 C31,32 40,25 51,25 C62,25 71,32 71,45 Z" />
+    <path
+        android:fillColor="#8BC34A"
+        android:pathData="M31,48 L71,48 L71,74 C71,77 69,79 66,79 L36,79 C33,79 31,77 31,74 Z" />
+    <path
+        android:fillColor="#1B2218"
+        android:pathData="M41,36 A3,3 0 1,0 41,42 A3,3 0 1,0 41,36 Z" />
+    <path
+        android:fillColor="#1B2218"
+        android:pathData="M61,36 A3,3 0 1,0 61,42 A3,3 0 1,0 61,36 Z" />
+
+    <!-- Bottom-right Sooner prototype badge -->
+    <path
+        android:fillColor="#1B2218"
+        android:pathData="M74,54 A20,20 0 1,0 74,94 A20,20 0 1,0 74,54 Z" />
+    <path
+        android:fillColor="#546E7A"
+        android:pathData="M74,57 A17,17 0 1,0 74,91 A17,17 0 1,0 74,57 Z" />
+    <!-- Retro Sooner handset silhouette (landscape screen + QWERTY keys) -->
+    <path
+        android:fillColor="#263238"
+        android:pathData="M65,63 L83,63 C84.5,63 85.5,64 85.5,65.5 L85.5,82.5 C85.5,84 84.5,85 83,85 L65,85 C63.5,85 62.5,84 62.5,82.5 L62.5,65.5 C62.5,64 63.5,63 65,63 Z" />
+    <!-- QVGA Landscape LCD -->
+    <path
+        android:fillColor="#81D4FA"
+        android:pathData="M65.5,65.5 L82.5,65.5 L82.5,73.5 L65.5,73.5 Z" />
+    <!-- Mountain silhouette hint on Sooner wallpaper -->
+    <path
+        android:fillColor="#37474F"
+        android:pathData="M65.5,73.5 L71,68.5 L75,71.5 L78.5,67.5 L82.5,73.5 Z" />
+    <!-- Tactile D-pad & QWERTY key dots -->
+    <path
+        android:fillColor="#CFD8DC"
+        android:pathData="M65.5,76 H68.5 V78 H65.5 Z M70,76 H73 V78 H70 Z M75,76 H78 V78 H75 Z M79.5,76 H82.5 V78 H79.5 Z M65.5,80 H68.5 V82 H65.5 Z M70,80 H78 V82 H70 Z M79.5,80 H82.5 V82 H79.5 Z" />
+</vector>

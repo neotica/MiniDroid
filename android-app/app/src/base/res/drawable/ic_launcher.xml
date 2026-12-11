@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- MiniDroid 1.0 (Base, API 1) launcher icon with bottom-right classic 1.0 badge -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Background -->
+    <path
+        android:fillColor="#1B2218"
+        android:pathData="M0,0h108v108h-108z" />
+    <!-- MiniDroid Bugdroid -->
+    <path
+        android:fillColor="#8BC34A"
+        android:pathData="M31,45 C31,32 40,25 51,25 C62,25 71,32 71,45 Z" />
+    <path
+        android:fillColor="#8BC34A"
+        android:pathData="M31,48 L71,48 L71,74 C71,77 69,79 66,79 L36,79 C33,79 31,77 31,74 Z" />
+    <path
+        android:fillColor="#1B2218"
+        android:pathData="M41,36 A3,3 0 1,0 41,42 A3,3 0 1,0 41,36 Z" />
+    <path
+        android:fillColor="#1B2218"
+        android:pathData="M61,36 A3,3 0 1,0 61,42 A3,3 0 1,0 61,36 Z" />
+
+    <!-- Bottom-right Android 1.0 Apple/Base badge -->
+    <path
+        android:fillColor="#1B2218"
+        android:pathData="M74,54 A20,20 0 1,0 74,94 A20,20 0 1,0 74,54 Z" />
+    <path
+        android:fillColor="#7CB342"
+        android:pathData="M74,57 A17,17 0 1,0 74,91 A17,17 0 1,0 74,57 Z" />
+    <!-- Classic crisp "1.0" emblem -->
+    <!-- Digit 1 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M64.5,67 L67.8,67 L67.8,81 L65.2,81 L65.2,69.6 L62.8,71 L62.8,68.6 Z" />
+    <!-- Dot -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M71.5,78 A1.6,1.6 0 1,0 71.5,81.2 A1.6,1.6 0 1,0 71.5,78 Z" />
+    <!-- Digit 0 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M80,67 C83.4,67 85.4,69.8 85.4,74 C85.4,78.2 83.4,81 80,81 C76.6,81 74.6,78.2 74.6,74 C74.6,69.8 76.6,67 80,67 Z M80,69.5 C78.1,69.5 77.2,71.2 77.2,74 C77.2,76.8 78.1,78.5 80,78.5 C81.9,78.5 82.8,76.8 82.8,74 C82.8,71.2 81.9,69.5 80,69.5 Z" />
+</vector>

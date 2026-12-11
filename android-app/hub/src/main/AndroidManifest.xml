@@ -5,6 +5,8 @@
 
     <!-- Android 11+ package visibility for all MiniDroid & MiniWear flavor APKs -->
     <queries>
+        <package android:name="id.neotica.minidroid.sooner" />
+        <package android:name="id.neotica.minidroid.base" />
         <package android:name="id.neotica.minidroid.cupcake" />
         <package android:name="id.neotica.minidroid.donut" />
         <package android:name="id.neotica.minidroid.eclair" />

@@ -1,0 +1,10 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Android 1.0 (Base) status bar silhouette: classic Bugdroid head -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M17.6,9.48 L19.44,6.3 C19.6,6.02 19.5,5.66 19.22,5.5 C18.94,5.34 18.58,5.44 18.42,5.72 L16.54,8.96 C15.16,8.34 13.62,8 12,8 C10.38,8 8.84,8.34 7.46,8.96 L5.58,5.72 C5.42,5.44 5.06,5.34 4.78,5.5 C4.5,5.66 4.4,6.02 4.56,6.3 L6.4,9.48 C3.74,10.94 2,13.66 2,16.8 H22 C22,13.66 20.26,10.94 17.6,9.48 Z M7.5,14 A1.2,1.2 0 1,1 7.5,11.6 A1.2,1.2 0 1,1 7.5,14 Z M16.5,14 A1.2,1.2 0 1,1 16.5,11.6 A1.2,1.2 0 1,1 16.5,14 Z" />
+</vector>

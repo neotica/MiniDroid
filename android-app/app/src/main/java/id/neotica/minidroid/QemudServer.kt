@@ -224,6 +224,9 @@ class QemudServer(
         val writeLock = Any()
         val channels = ConcurrentHashMap<Int, ChannelState>()
         val modem = VirtualModemServer.ModemState()
+        // Android 1.0 / 1.1 qemud uses reversed 6-byte headers (%04x%02x = len then channel)
+        // and host-initiated `connect:<service>` -> `ok:connect:<service>:<id>` handshakes.
+        val legacyV1 = GuestProfile.apiLevel in 1..2
 
         sock.use { s ->
             s.tcpNoDelay = true
@@ -243,8 +246,11 @@ class QemudServer(
                 var off = 0
                 while (off < data.size) {
                     val chunkLen = minOf(4000, data.size - off)
-                    val hdr = String.format(Locale.US, "%02x%04x", ch, chunkLen)
-                        .toByteArray(Charsets.US_ASCII)
+                    val hdr = if (legacyV1) {
+                        String.format(Locale.US, "%04x%02x", chunkLen, ch)
+                    } else {
+                        String.format(Locale.US, "%02x%04x", ch, chunkLen)
+                    }.toByteArray(Charsets.US_ASCII)
                     synchronized(writeLock) {
                         try {
                             output.write(hdr)
@@ -260,6 +266,22 @@ class QemudServer(
 
             fun sendControl(msg: String) {
                 sendPacket(0, msg.toByteArray(Charsets.ISO_8859_1), framed = false)
+            }
+
+            if (legacyV1) {
+                thread(name = "MiniDroidQemudV1Init", isDaemon = true) {
+                    for (attempt in 0 until 20) {
+                        try {
+                            Thread.sleep(1500)
+                        } catch (_: InterruptedException) {
+                            return@thread
+                        }
+                        if (!running || s.isClosed) return@thread
+                        if (channels.values.any { it.service == "gsm" }) return@thread
+                        sendControl("connect:gsm")
+                        sendControl("connect:gps")
+                    }
+                }
             }
 
             fun refreshHostSensors() {
@@ -359,8 +381,15 @@ class QemudServer(
                 while (running) {
                     input.readFully(hdrBuf)
                     val hdrStr = String(hdrBuf, Charsets.US_ASCII)
-                    val chId = hdrStr.substring(0, 2).toIntOrNull(16) ?: continue
-                    val size = hdrStr.substring(2, 6).toIntOrNull(16) ?: continue
+                    val chId: Int
+                    val size: Int
+                    if (legacyV1) {
+                        size = hdrStr.substring(0, 4).toIntOrNull(16) ?: continue
+                        chId = hdrStr.substring(4, 6).toIntOrNull(16) ?: continue
+                    } else {
+                        chId = hdrStr.substring(0, 2).toIntOrNull(16) ?: continue
+                        size = hdrStr.substring(2, 6).toIntOrNull(16) ?: continue
+                    }
                     if (size <= 0 || size > 65535) continue
                     val payload = ByteArray(size)
                     input.readFully(payload)
@@ -368,6 +397,19 @@ class QemudServer(
                     if (chId == 0) {
                         val ctrl = String(payload, Charsets.ISO_8859_1)
                         when {
+                            legacyV1 && ctrl.startsWith("ok:connect:") -> {
+                                val parts = ctrl.split(':')
+                                if (parts.size >= 4) {
+                                    val service = parts[2]
+                                    val cid = parts[3].toIntOrNull(16) ?: -1
+                                    if (cid > 0 && service in setOf("gsm", "gps")) {
+                                        channels[cid] = ChannelState(cid, service)
+                                    }
+                                }
+                            }
+                            legacyV1 && ctrl.startsWith("ko:") -> {
+                                // Ignore unsupported optional legacy services
+                            }
                             ctrl.startsWith("connect:") -> {
                                 val rest = ctrl.substring(8)
                                 val sep = rest.lastIndexOf(':')

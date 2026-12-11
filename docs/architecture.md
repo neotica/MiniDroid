@@ -46,6 +46,8 @@ Each Gradle product flavor defines a unique `GUEST_PORT_OFFSET` so multiple flav
 
 | Flavor | Package ID | CPU | Offset | VNC | ADB | QEMUD | Audio | HTTP |
 | --- | --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `sooner` (M3-rc37) | `id.neotica.minidroid.sooner` | `arm926` | `90` | `5991` (`:91`) | `15645` | `15646` | `15648` | `18170` |
+| `base` (1.0) | `id.neotica.minidroid.base` | `arm926` | `100` | `6001` (`:101`) | `15655` | `15656` | `15658` | `18180` |
 | `cupcake` (1.5) | `id.neotica.minidroid.cupcake` | `arm926` | `50` | `5951` (`:51`) | `15605` | `15606` | `15608` | `18130` |
 | `donut` (1.6) | `id.neotica.minidroid.donut` | `arm926` | `0` | `5901` (`:1`) | `15555` | `15556` | `15558` | `18080` |
 | `eclair` (2.1) | `id.neotica.minidroid.eclair` | `arm926` | `60` | `5961` (`:61`) | `15615` | `15616` | `15618` | `18140` |
