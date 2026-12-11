@@ -11,8 +11,8 @@ android {
         applicationId = "id.neotica.minidroid.hub"
         minSdk = 28
         targetSdk = 34
-        versionCode = 22
-        versionName = "0.2.12"
+        versionCode = 23
+        versionName = "0.2.13"
     }
 
     buildFeatures {
