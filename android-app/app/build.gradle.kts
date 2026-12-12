@@ -32,6 +32,7 @@ android {
             dimension = "guest"
             applicationIdSuffix = ".sooner"
             manifestPlaceholders["appLabel"] = "MiniDroid Sooner"
+            manifestPlaceholders["screenOrientation"] = "portrait"
             buildConfigField("String", "GUEST_APP_TITLE", "\"MiniDroid Sooner\"")
             buildConfigField("String", "GUEST_OS_NAME", "\"Android M3\"")
             buildConfigField("String", "GUEST_CODENAME", "\"Sooner\"")

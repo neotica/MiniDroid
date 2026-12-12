@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var statusText: TextView
     private lateinit var emulatorFrame: FrameLayout
     private lateinit var emulatorView: EmulatorView
+    private lateinit var dpadDock: FrameLayout
     private lateinit var dpadOverlay: LinearLayout
     private lateinit var primaryNavBar: LinearLayout
     private lateinit var secondaryNavBar: LinearLayout
@@ -170,6 +171,16 @@ class MainActivity : AppCompatActivity() {
                 topMargin = 8
                 bottomMargin = 8
             }
+        )
+
+        // Dedicated D-Pad dock between the guest screen and bottom bar (used by Sooner in portrait)
+        dpadDock = FrameLayout(this).apply {
+            setBackgroundColor(Color.parseColor("#121417"))
+            visibility = View.GONE
+        }
+        root.addView(
+            dpadDock,
+            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, 0, 1f)
         )
 
         // Bottom controls container:
@@ -541,21 +552,75 @@ class MainActivity : AppCompatActivity() {
                 btn.setPadding(dp(4), dp(14), dp(4), dp(14))
             }
         }
+        val dockSoonerPortrait = GuestProfile.flavorName == "sooner" && !landscape
+        emulatorView.wrapAspectHeight = dockSoonerPortrait
+        emulatorView.alignTop = dockSoonerPortrait
+
+        val viewLp = emulatorView.layoutParams as? FrameLayout.LayoutParams
+        if (viewLp != null) {
+            val desiredH = if (dockSoonerPortrait) LayoutParams.WRAP_CONTENT else LayoutParams.MATCH_PARENT
+            if (viewLp.height != desiredH) {
+                viewLp.height = desiredH
+                emulatorView.layoutParams = viewLp
+            }
+        }
+
         val frameLp = emulatorFrame.layoutParams as? LinearLayout.LayoutParams
         if (frameLp != null) {
-            val vMargin = if (isFullscreen || landscape) 0 else 8
-            frameLp.topMargin = vMargin
-            frameLp.bottomMargin = vMargin
+            if (dockSoonerPortrait) {
+                frameLp.height = LayoutParams.WRAP_CONTENT
+                frameLp.weight = 0f
+                frameLp.topMargin = 0
+                frameLp.bottomMargin = 0
+            } else {
+                val vMargin = if (isFullscreen || landscape) 0 else 8
+                frameLp.height = 0
+                frameLp.weight = 1f
+                frameLp.topMargin = vMargin
+                frameLp.bottomMargin = vMargin
+            }
             emulatorFrame.layoutParams = frameLp
         }
-        val dpadLp = dpadOverlay.layoutParams as? FrameLayout.LayoutParams
-        if (dpadLp != null) {
-            dpadLp.gravity = if (landscape) {
-                Gravity.BOTTOM or Gravity.START
-            } else {
-                Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+
+        if (dockSoonerPortrait) {
+            dpadDock.visibility = View.VISIBLE
+            if (dpadOverlay.parent !== dpadDock) {
+                (dpadOverlay.parent as? android.view.ViewGroup)?.removeView(dpadOverlay)
+                dpadDock.addView(
+                    dpadOverlay,
+                    FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                        gravity = Gravity.CENTER
+                    }
+                )
             }
-            dpadOverlay.layoutParams = dpadLp
+        } else {
+            dpadDock.visibility = View.GONE
+            if (dpadOverlay.parent !== emulatorFrame) {
+                (dpadOverlay.parent as? android.view.ViewGroup)?.removeView(dpadOverlay)
+                emulatorFrame.addView(
+                    dpadOverlay,
+                    FrameLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                        gravity = if (landscape) {
+                            Gravity.BOTTOM or Gravity.START
+                        } else {
+                            Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                        }
+                        bottomMargin = dp(12)
+                        marginStart = dp(12)
+                        marginEnd = dp(12)
+                    }
+                )
+            } else {
+                val dpadLp = dpadOverlay.layoutParams as? FrameLayout.LayoutParams
+                if (dpadLp != null) {
+                    dpadLp.gravity = if (landscape) {
+                        Gravity.BOTTOM or Gravity.START
+                    } else {
+                        Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+                    }
+                    dpadOverlay.layoutParams = dpadLp
+                }
+            }
         }
     }
 
@@ -605,7 +670,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private val isLandscapeGuest: Boolean
-        get() = GuestProfile.width > GuestProfile.height
+        get() = GuestProfile.width > GuestProfile.height && GuestProfile.flavorName != "sooner"
 
     private fun applyPortraitLock(locked: Boolean) {
         requestedOrientation = if (locked) {

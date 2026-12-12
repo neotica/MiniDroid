@@ -27,6 +27,21 @@ class EmulatorView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     var vncClient: VncClient? = null
+    var alignTop: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                updateDstRect(width, height)
+                invalidate()
+            }
+        }
+    var wrapAspectHeight: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                requestLayout()
+            }
+        }
 
     private var bitmap: Bitmap = Bitmap.createBitmap(GuestProfile.width, GuestProfile.height, Bitmap.Config.ARGB_8888)
     private val bitmapLock = Any()
@@ -58,14 +73,19 @@ class EmulatorView @JvmOverloads constructor(
     }
 
     fun updateFrame(pixels: IntArray, w: Int, h: Int) {
+        var sizeChanged = false
         synchronized(bitmapLock) {
             if (bitmap.width != w || bitmap.height != h) {
                 bitmap.recycle()
                 bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
                 srcRect.set(0, 0, w, h)
                 updateDstRect(width, height)
+                sizeChanged = true
             }
             bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+        }
+        if (sizeChanged && wrapAspectHeight) {
+            post { requestLayout() }
         }
         postInvalidateOnAnimation()
     }
@@ -74,6 +94,29 @@ class EmulatorView @JvmOverloads constructor(
         synchronized(bitmapLock) {
             return bitmap.copy(Bitmap.Config.ARGB_8888, false)
         }
+    }
+
+    override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+        if (!wrapAspectHeight || MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+            return
+        }
+        val w = MeasureSpec.getSize(widthMeasureSpec)
+        val fbW: Int
+        val fbH: Int
+        synchronized(bitmapLock) {
+            fbW = bitmap.width.coerceAtLeast(1)
+            fbH = bitmap.height.coerceAtLeast(1)
+        }
+        val idealH = (w.toLong() * fbH / fbW).toInt().coerceAtLeast(1)
+        val hMode = MeasureSpec.getMode(heightMeasureSpec)
+        val hSize = MeasureSpec.getSize(heightMeasureSpec)
+        val finalH = when (hMode) {
+            MeasureSpec.EXACTLY -> hSize
+            MeasureSpec.AT_MOST -> minOf(idealH, (hSize * 0.52f).toInt().coerceAtLeast(1))
+            else -> idealH
+        }
+        setMeasuredDimension(w, finalH)
     }
 
     override fun onSizeChanged(w: Int, h: Int, oldw: Int, oldh: Int) {
@@ -92,7 +135,7 @@ class EmulatorView @JvmOverloads constructor(
         val drawW = fbW * scale
         val drawH = fbH * scale
         val left = (viewW - drawW) / 2f
-        val top = (viewH - drawH) / 2f
+        val top = if (alignTop) pad else (viewH - drawH) / 2f
         dstRect.set(left, top, left + drawW, top + drawH)
         circularClipPath.reset()
         if (GuestProfile.isCircular) {
