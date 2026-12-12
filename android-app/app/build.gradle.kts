@@ -11,8 +11,8 @@ android {
         applicationId = "id.neotica.minidroid"
         minSdk = 28
         targetSdk = 34
-        versionCode = 24
-        versionName = "0.2.14"
+        versionCode = 25
+        versionName = "0.2.15"
         manifestPlaceholders["screenOrientation"] = "unspecified"
         buildConfigField("int", "GUEST_LCD_DENSITY", "160")
         buildConfigField("boolean", "GUEST_IS_CIRCULAR", "false")
