@@ -1,20 +1,6 @@
 name: NeoticaOS 1.6 (APK)
 
 on:
-  push:
-    branches: [ main ]
-    paths:
-      - "scripts/prepare-neotica-rom.sh"
-      - "android-app/app/src/neoticaDonut/**"
-      - ".github/workflows/neotica-firmware-donut.yml"
-    tags:
-      - "neotica-donut-v*"
-  pull_request:
-    branches: [ main ]
-    paths:
-      - "scripts/prepare-neotica-rom.sh"
-      - "android-app/app/src/neoticaDonut/**"
-      - ".github/workflows/neotica-firmware-donut.yml"
   workflow_dispatch:
     inputs:
       neoticaos_repo:

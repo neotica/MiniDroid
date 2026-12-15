@@ -104,9 +104,9 @@ cd .. && ./scripts/run-mac.sh
 
 ## 5. GitHub Actions CI/CD & Persistent Release Signing
 
-- **`.github/workflows/ci.yml`** runs on pushes/PRs to `main`, executes the JUnit unit test suite, and builds every flavor + Hub APK as workflow artifacts (caching `libqemu.so` across runs).
-- **`.github/workflows/release.yml`** runs on pushing any tag matching `v*`, runs the unit tests, builds signed **Release** APKs for all 11 flavors + MiniDroid Hub, and publishes them with `SHA256SUMS.txt` to GitHub Releases.
-- **`.github/workflows/neotica-firmware-donut.yml`** is a separate CI workflow that fetches the prebuilt **NeoticaOS 1.6 (AOSP Donut)** firmware release tarball from [`neotica-systems/NeoticaOS`](https://github.com/neotica-systems/NeoticaOS) via `scripts/prepare-neotica-rom.sh` and builds the dedicated side-by-side `NeoticaOS 1.6` Release APK (`id.neotica.minidroid.neotica.donut`) without affecting the existing stock-SDK pipelines.
+- **`.github/workflows/ci.yml`** runs on pushes/PRs to `main`, executes the JUnit unit test suite, and builds all 12 flavor APKs (11 classic SDK flavors + `neoticaDonut` from [`neotica-systems/NeoticaOS`](https://github.com/neotica-systems/NeoticaOS)) + Hub as workflow artifacts (caching `libqemu.so` across runs).
+- **`.github/workflows/release.yml`** runs on pushing any tag matching `v*`, runs the unit tests, builds signed **Release** APKs for all 12 flavors (including `NeoticaOS-1.6-<tag>-arm64-v8a.apk`) + MiniDroid Hub, and publishes them with `SHA256SUMS.txt` to GitHub Releases.
+- **`.github/workflows/neotica-firmware-donut.yml`** is an optional manual workflow (`workflow_dispatch`) for testing or building a standalone `NeoticaOS 1.6` APK against a specific [`neotica-systems/NeoticaOS`](https://github.com/neotica-systems/NeoticaOS) release tag independently of a full MiniDroid release.
 
 To keep the APK signing certificate identical across CI runs (so updates install cleanly over previous versions without *"App not installed"*), generate a keystore once:
 ```bash
