@@ -1,3 +1,0 @@
-add_lunch_combo neotica_donut-eng
-add_lunch_combo neotica_donut-userdebug
-add_lunch_combo neotica_donut-user
