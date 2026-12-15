@@ -7,8 +7,6 @@ import java.io.DataOutputStream
 import java.io.IOException
 import java.net.InetSocketAddress
 import java.net.Socket
-import java.nio.ByteBuffer
-import java.nio.ByteOrder
 import java.util.concurrent.Executors
 import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
@@ -16,15 +14,16 @@ import kotlin.concurrent.thread
 
 /**
  * Pure-Kotlin RFB 3.8 (VNC) client tailored for local QEMU (-vnc 127.0.0.1:1).
- * Streams 32-bit ARGB_8888 pixels directly into a pixel buffer and sends
- * absolute touch pointer events + X11 keysyms back to Goldfish on a dedicated
- * single-threaded non-blocking writer executor (never doing socket I/O on the UI thread).
+ * Streams native 16-bit little-endian RGB565 pixels directly into a framebuffer byte array
+ * (matching Goldfish's native framebuffer and Android's Bitmap.Config.RGB_565 with zero
+ * per-pixel conversion) and sends absolute touch pointer events + X11 keysyms back to
+ * Goldfish on a dedicated single-threaded non-blocking writer executor.
  */
 class VncClient(
     private val host: String = "127.0.0.1",
     private val port: Int = EmulatorService.VNC_PORT,
     private val onConnected: (width: Int, height: Int) -> Unit,
-    private val onFrame: (pixels: IntArray, width: Int, height: Int) -> Unit,
+    private val onFrame: (rgb565Bytes: ByteArray, width: Int, height: Int) -> Unit,
     private val onDisconnected: (String) -> Unit
 ) {
     @Volatile
@@ -203,23 +202,23 @@ class VncClient(
 
         fbWidth = w
         fbHeight = h
-        val pixels = IntArray(w * h)
-        var rawBuf = ByteArray(w * h * 4)
+        val fbBytes = ByteArray(w * h * 2)
+        var rawBuf = ByteArray(w * h * 2)
 
-        // 5. SetPixelFormat: 32bpp, little-endian xRGB8888 (R<<16 | G<<8 | B)
+        // 5. SetPixelFormat: 16bpp, little-endian RGB565 (native Goldfish & Android RGB_565 layout)
         synchronized(writeLock) {
             output.writeByte(0) // SetPixelFormat
             output.writeByte(0)
             output.writeShort(0)
-            output.writeByte(32)  // bits-per-pixel
-            output.writeByte(24)  // depth
-            output.writeByte(0)   // big-endian = false
-            output.writeByte(1)   // true-colour = true
-            output.writeShort(255) // red-max
-            output.writeShort(255) // green-max
-            output.writeShort(255) // blue-max
-            output.writeByte(16)   // red-shift
-            output.writeByte(8)    // green-shift
+            output.writeByte(16)   // bits-per-pixel
+            output.writeByte(16)   // depth
+            output.writeByte(0)    // big-endian = false
+            output.writeByte(1)    // true-colour = true
+            output.writeShort(31)  // red-max (5 bits)
+            output.writeShort(63)  // green-max (6 bits)
+            output.writeShort(31)  // blue-max (5 bits)
+            output.writeByte(11)   // red-shift
+            output.writeByte(5)    // green-shift
             output.writeByte(0)    // blue-shift
             output.writeByte(0)
             output.writeShort(0)
@@ -238,6 +237,7 @@ class VncClient(
         sock.soTimeout = 0 // Do not time out while screen is idle between frames
         requestUpdate(incremental = false, w = w, h = h)
 
+        val dstStride = w * 2
         while (running) {
             val msgType = input.readUnsignedByte()
             when (msgType) {
@@ -251,20 +251,30 @@ class VncClient(
                         val rh = input.readUnsignedShort()
                         val enc = input.readInt()
                         when (enc) {
-                            0 -> { // Raw
-                                val bytesNeeded = rw * rh * 4
-                                if (rawBuf.size < bytesNeeded) {
-                                    rawBuf = ByteArray(bytesNeeded)
-                                }
-                                input.readFully(rawBuf, 0, bytesNeeded)
-                                val bb = ByteBuffer.wrap(rawBuf, 0, bytesNeeded)
-                                    .order(ByteOrder.LITTLE_ENDIAN)
-                                for (row in 0 until rh) {
-                                    val dstRow = (ry + row) * w + rx
-                                    for (col in 0 until rw) {
-                                        val px = bb.int
-                                        if (dstRow + col in pixels.indices) {
-                                            pixels[dstRow + col] = px or -0x1000000
+                            0 -> { // Raw (little-endian RGB565, 2 bytes/pixel)
+                                val rowBytes = rw * 2
+                                val bytesNeeded = rh * rowBytes
+                                if (rx == 0 && rw == w && ry >= 0 && ry + rh <= h) {
+                                    input.readFully(fbBytes, ry * dstStride, bytesNeeded)
+                                } else {
+                                    if (rawBuf.size < bytesNeeded) {
+                                        rawBuf = ByteArray(bytesNeeded)
+                                    }
+                                    input.readFully(rawBuf, 0, bytesNeeded)
+                                    val copyCols = minOf(rw, w - rx).coerceAtLeast(0)
+                                    val copyBytes = copyCols * 2
+                                    if (copyBytes > 0) {
+                                        for (row in 0 until rh) {
+                                            val dy = ry + row
+                                            if (dy in 0 until h) {
+                                                System.arraycopy(
+                                                    rawBuf,
+                                                    row * rowBytes,
+                                                    fbBytes,
+                                                    dy * dstStride + rx * 2,
+                                                    copyBytes
+                                                )
+                                            }
                                         }
                                     }
                                 }
@@ -272,18 +282,47 @@ class VncClient(
                             1 -> { // CopyRect
                                 val sx = input.readUnsignedShort()
                                 val sy = input.readUnsignedShort()
-                                val tmp = IntArray(rw * rh)
-                                for (row in 0 until rh) {
-                                    System.arraycopy(pixels, (sy + row) * w + sx, tmp, row * rw, rw)
+                                val rowBytes = rw * 2
+                                val bytesNeeded = rh * rowBytes
+                                if (rawBuf.size < bytesNeeded) {
+                                    rawBuf = ByteArray(bytesNeeded)
                                 }
-                                for (row in 0 until rh) {
-                                    System.arraycopy(tmp, row * rw, pixels, (ry + row) * w + rx, rw)
+                                val srcCols = minOf(rw, w - sx).coerceAtLeast(0)
+                                val dstCols = minOf(rw, w - rx).coerceAtLeast(0)
+                                val copyBytes = minOf(srcCols, dstCols) * 2
+                                if (copyBytes > 0) {
+                                    for (row in 0 until rh) {
+                                        val sRow = sy + row
+                                        if (sRow in 0 until h) {
+                                            System.arraycopy(
+                                                fbBytes,
+                                                sRow * dstStride + sx * 2,
+                                                rawBuf,
+                                                row * rowBytes,
+                                                copyBytes
+                                            )
+                                        }
+                                    }
+                                    for (row in 0 until rh) {
+                                        val dRow = ry + row
+                                        if (dRow in 0 until h) {
+                                            System.arraycopy(
+                                                rawBuf,
+                                                row * rowBytes,
+                                                fbBytes,
+                                                dRow * dstStride + rx * 2,
+                                                copyBytes
+                                            )
+                                        }
+                                    }
                                 }
                             }
                             else -> throw IOException("Unsupported VNC encoding: $enc")
                         }
                     }
-                    onFrame(pixels, w, h)
+                    if (numRects > 0) {
+                        onFrame(fbBytes, w, h)
+                    }
                     requestUpdate(incremental = true, w = w, h = h)
                 }
                 1 -> { // SetColourMapEntries

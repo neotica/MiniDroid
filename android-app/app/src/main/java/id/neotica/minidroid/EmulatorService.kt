@@ -237,9 +237,11 @@ class EmulatorService : Service() {
                 }
             }
 
+            val tbSizeMb = if (GuestProfile.ramMb >= 256) 128 else 64
             val cmd = listOf(
                 qemuBin.absolutePath,
                 "-L", filesDir.absolutePath,
+                "-accel", "tcg,tb-size=$tbSizeMb",
                 "-M", machineArg,
                 "-cpu", GuestProfile.cpu,
                 "-m", "${GuestProfile.ramMb}M",

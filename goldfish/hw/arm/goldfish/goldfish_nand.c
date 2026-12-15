@@ -48,6 +48,11 @@ typedef struct GoldfishNandPart {
     char *name;
     size_t name_len;
     uint8_t *buf;
+    uint8_t *erased_buf;
+    uint8_t *mmap_base;
+    uint64_t mmap_len;
+    uint8_t **extra_blocks;
+    size_t num_extra_blocks;
     int fd;
     uint32_t flags;
     uint32_t page_size;
@@ -113,6 +118,37 @@ static uint32_t nand_read_file(GoldfishNandPart *p, uint32_t vaddr,
     uint64_t off = addr;
     uint8_t fill = (p->extra_size == 0) ? 0x00 : 0xff;
 
+    if (p->mmap_base) {
+        while (rem > 0) {
+            if (off < p->mmap_len) {
+                uint64_t avail = p->mmap_len - off;
+                uint32_t chunk = (avail < rem) ? (uint32_t)avail : rem;
+                goldfish_vmem_write(vaddr, p->mmap_base + off, chunk);
+                vaddr += chunk;
+                off += chunk;
+                rem -= chunk;
+            } else {
+                uint64_t rel = off - p->mmap_len;
+                size_t blk = (size_t)(rel / p->erase_size);
+                uint32_t boff = (uint32_t)(rel % p->erase_size);
+                uint32_t chunk = p->erase_size - boff;
+                if (chunk > rem) {
+                    chunk = rem;
+                }
+                const uint8_t *src =
+                    (p->extra_blocks && blk < p->num_extra_blocks &&
+                     p->extra_blocks[blk])
+                        ? (p->extra_blocks[blk] + boff)
+                        : p->erased_buf;
+                goldfish_vmem_write(vaddr, src, chunk);
+                vaddr += chunk;
+                off += chunk;
+                rem -= chunk;
+            }
+        }
+        return total_len;
+    }
+
     while (rem > 0) {
         uint32_t chunk = rem > p->erase_size ? p->erase_size : rem;
         ssize_t got = pread_all(p->fd, p->buf, chunk, (off_t)off);
@@ -135,6 +171,40 @@ static uint32_t nand_write_file(GoldfishNandPart *p, uint32_t vaddr,
 {
     uint32_t rem = total_len;
     uint64_t off = addr;
+    uint8_t fill = (p->extra_size == 0) ? 0x00 : 0xff;
+
+    if (p->mmap_base) {
+        while (rem > 0) {
+            if (off < p->mmap_len) {
+                uint64_t avail = p->mmap_len - off;
+                uint32_t chunk = (avail < rem) ? (uint32_t)avail : rem;
+                goldfish_vmem_read(vaddr, p->mmap_base + off, chunk);
+                vaddr += chunk;
+                off += chunk;
+                rem -= chunk;
+            } else {
+                uint64_t rel = off - p->mmap_len;
+                size_t blk = (size_t)(rel / p->erase_size);
+                uint32_t boff = (uint32_t)(rel % p->erase_size);
+                uint32_t chunk = p->erase_size - boff;
+                if (chunk > rem) {
+                    chunk = rem;
+                }
+                if (!p->extra_blocks || blk >= p->num_extra_blocks) {
+                    break;
+                }
+                if (!p->extra_blocks[blk]) {
+                    p->extra_blocks[blk] = g_malloc(p->erase_size);
+                    memset(p->extra_blocks[blk], fill, p->erase_size);
+                }
+                goldfish_vmem_read(vaddr, p->extra_blocks[blk] + boff, chunk);
+                vaddr += chunk;
+                off += chunk;
+                rem -= chunk;
+            }
+        }
+        return total_len - rem;
+    }
 
     while (rem > 0) {
         uint32_t chunk = rem > p->erase_size ? p->erase_size : rem;
@@ -154,8 +224,41 @@ static uint32_t nand_erase_file(GoldfishNandPart *p, uint64_t addr,
 {
     uint32_t rem = total_len;
     uint64_t off = addr;
+    uint8_t fill = (p->extra_size == 0) ? 0x00 : 0xff;
 
-    memset(p->buf, (p->extra_size == 0) ? 0x00 : 0xff, p->erase_size);
+    if (p->mmap_base) {
+        while (rem > 0) {
+            if (off < p->mmap_len) {
+                uint64_t avail = p->mmap_len - off;
+                uint32_t chunk = (avail < rem) ? (uint32_t)avail : rem;
+                memset(p->mmap_base + off, fill, chunk);
+                off += chunk;
+                rem -= chunk;
+            } else {
+                uint64_t rel = off - p->mmap_len;
+                size_t blk = (size_t)(rel / p->erase_size);
+                uint32_t boff = (uint32_t)(rel % p->erase_size);
+                uint32_t chunk = p->erase_size - boff;
+                if (chunk > rem) {
+                    chunk = rem;
+                }
+                if (p->extra_blocks && blk < p->num_extra_blocks &&
+                    p->extra_blocks[blk]) {
+                    if (boff == 0 && chunk == p->erase_size) {
+                        g_free(p->extra_blocks[blk]);
+                        p->extra_blocks[blk] = NULL;
+                    } else {
+                        memset(p->extra_blocks[blk] + boff, fill, chunk);
+                    }
+                }
+                off += chunk;
+                rem -= chunk;
+            }
+        }
+        return total_len;
+    }
+
+    memset(p->buf, fill, p->erase_size);
     while (rem > 0) {
         uint32_t chunk = rem > p->erase_size ? p->erase_size : rem;
         if (pwrite_all(p->fd, p->buf, chunk, (off_t)off) < 0) {
@@ -350,8 +453,8 @@ static void nand_add_partition(GoldfishNandState *s, const char *name,
     p->buf = g_malloc(erase_size);
 
     if (copy_to_tmp && is_ext4 && path && path[0]) {
-        /* Clean ext4 /system is mounted read-only; map directly without copying
-         * hundreds of megabytes into TMPDIR on every boot. */
+        /* Clean ext4 /system is mounted read-only; mmap directly without copying
+         * hundreds of megabytes into TMPDIR on every boot or issuing pread() syscalls. */
         fd = open(path, O_RDONLY);
         if (fd < 0) {
             error_report("goldfish_nand: cannot open %s (%s): %s",
@@ -361,22 +464,19 @@ static void nand_add_partition(GoldfishNandState *s, const char *name,
         struct stat st;
         if (fstat(fd, &st) == 0 && st.st_size > 0) {
             dev_size = (uint64_t)st.st_size;
+            void *m = mmap(NULL, (size_t)st.st_size, PROT_READ, MAP_PRIVATE, fd, 0);
+            if (m != MAP_FAILED) {
+                p->mmap_base = m;
+                p->mmap_len = (uint64_t)st.st_size;
+                close(fd);
+                fd = -1;
+            }
         }
         p->flags = NAND_DEV_FLAG_READ_ONLY;
     } else if (copy_to_tmp) {
-        /* Copy pristine system.img to an unlinked temp file so YAFFS2 rw
-         * checkpoint mount succeeds without modifying the original image. */
-        GError *gerr = NULL;
-        char *tmpname = NULL;
-        fd = g_file_open_tmp("goldfish-nand-XXXXXX", &tmpname, &gerr);
-        if (fd < 0) {
-            error_report("goldfish_nand: failed to create temp file for %s: %s",
-                         name, gerr ? gerr->message : strerror(errno));
-            exit(1);
-        }
-        unlink(tmpname);
-        g_free(tmpname);
-
+        /* Map pristine YAFFS2 system.img with MAP_PRIVATE copy-on-write so YAFFS2 rw
+         * checkpoint mount never modifies the original file on disk, while eliminating
+         * the boot-time full-image copy into TMPDIR and per-page pread() syscalls. */
         if (path && path[0]) {
             int src = open(path, O_RDONLY);
             if (src < 0) {
@@ -385,31 +485,69 @@ static void nand_add_partition(GoldfishNandState *s, const char *name,
                 exit(1);
             }
             struct stat st;
-            if (fstat(src, &st) == 0 && (uint64_t)st.st_size > dev_size) {
-                dev_size = (uint64_t)st.st_size;
+            uint64_t file_size = 0;
+            if (fstat(src, &st) == 0 && st.st_size > 0) {
+                file_size = (uint64_t)st.st_size;
+                if (file_size > dev_size) {
+                    dev_size = file_size;
+                }
             }
-            off_t off = 0;
-            for (;;) {
-                ssize_t r = read(src, p->buf, erase_size);
-                if (r < 0) {
-                    if (errno == EINTR) {
-                        continue;
+            if (file_size > 0) {
+                void *m = mmap(NULL, (size_t)file_size,
+                               PROT_READ | PROT_WRITE, MAP_PRIVATE, src, 0);
+                if (m != MAP_FAILED) {
+                    p->mmap_base = m;
+                    p->mmap_len = file_size;
+                    close(src);
+                    src = -1;
+                }
+            }
+            if (src >= 0) {
+                GError *gerr = NULL;
+                char *tmpname = NULL;
+                fd = g_file_open_tmp("goldfish-nand-XXXXXX", &tmpname, &gerr);
+                if (fd < 0) {
+                    error_report("goldfish_nand: failed to create temp file for %s: %s",
+                                 name, gerr ? gerr->message : strerror(errno));
+                    exit(1);
+                }
+                unlink(tmpname);
+                g_free(tmpname);
+
+                off_t off = 0;
+                for (;;) {
+                    ssize_t r = read(src, p->buf, erase_size);
+                    if (r < 0) {
+                        if (errno == EINTR) {
+                            continue;
+                        }
+                        error_report("goldfish_nand: read failed on %s: %s",
+                                     path, strerror(errno));
+                        exit(1);
                     }
-                    error_report("goldfish_nand: read failed on %s: %s",
-                                 path, strerror(errno));
-                    exit(1);
+                    if (r == 0) {
+                        break;
+                    }
+                    if (pwrite_all(fd, p->buf, (size_t)r, off) < 0) {
+                        error_report("goldfish_nand: write tmp failed for %s: %s",
+                                     name, strerror(errno));
+                        exit(1);
+                    }
+                    off += r;
                 }
-                if (r == 0) {
-                    break;
-                }
-                if (pwrite_all(fd, p->buf, (size_t)r, off) < 0) {
-                    error_report("goldfish_nand: write tmp failed for %s: %s",
-                                 name, strerror(errno));
-                    exit(1);
-                }
-                off += r;
+                close(src);
             }
-            close(src);
+        } else {
+            GError *gerr = NULL;
+            char *tmpname = NULL;
+            fd = g_file_open_tmp("goldfish-nand-XXXXXX", &tmpname, &gerr);
+            if (fd < 0) {
+                error_report("goldfish_nand: failed to create temp file for %s: %s",
+                             name, gerr ? gerr->message : strerror(errno));
+                exit(1);
+            }
+            unlink(tmpname);
+            g_free(tmpname);
         }
     } else if (path && path[0]) {
         fd = open(path, O_RDWR | O_CREAT, 0644);
@@ -437,6 +575,15 @@ static void nand_add_partition(GoldfishNandState *s, const char *name,
 
     if (dev_size % erase_size != 0) {
         dev_size += erase_size - (dev_size % erase_size);
+    }
+    if (p->mmap_base) {
+        p->erased_buf = g_malloc(erase_size);
+        memset(p->erased_buf, (extra_size == 0) ? 0x00 : 0xff, erase_size);
+        if (!(p->flags & NAND_DEV_FLAG_READ_ONLY) && dev_size > p->mmap_len) {
+            p->num_extra_blocks =
+                (size_t)((dev_size - p->mmap_len + erase_size - 1) / erase_size);
+            p->extra_blocks = g_new0(uint8_t *, p->num_extra_blocks);
+        }
     }
     p->size = dev_size;
     p->fd = fd;

@@ -156,6 +156,8 @@ EOF
             --enable-trace-backends=nop \
             --audio-drv-list= \
             --disable-plugins \
+            --disable-qom-cast-debug \
+            --disable-debug-info \
             --disable-docs \
             --disable-tools \
             --disable-guest-agent \

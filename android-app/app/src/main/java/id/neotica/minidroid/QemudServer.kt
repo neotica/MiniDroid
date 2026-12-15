@@ -39,11 +39,25 @@ class QemudServer(
         private const val PREFS = "minidroid_prefs"
         private const val KEY_LOCK_PORTRAIT = "lock_portrait"
 
-        private const val BIT_ACCEL = 1 shl 0
-        private const val BIT_MAG = 1 shl 1
-        private const val BIT_ORIENT = 1 shl 2
-        private const val BIT_TEMP = 1 shl 3
+        internal const val BIT_ACCEL = 1 shl 0
+        internal const val BIT_MAG = 1 shl 1
+        internal const val BIT_ORIENT = 1 shl 2
+        internal const val BIT_TEMP = 1 shl 3
         private const val SENSOR_LIST_MASK = BIT_ACCEL or BIT_MAG or BIT_ORIENT // 7
+
+        internal const val MIN_SENSOR_PERIOD_MS = 50L
+        internal const val LOCKED_STATIC_PERIOD_MS = 500L
+        internal const val MAX_SENSOR_PERIOD_MS = 1000L
+
+        internal fun effectiveSensorPeriodMs(
+            requestedDelayMs: Long,
+            enabledMask: Int,
+            lockPortrait: Boolean
+        ): Long {
+            val needsLiveHostSensors = !lockPortrait || (enabledMask and BIT_MAG) != 0
+            val minPeriod = if (needsLiveHostSensors) MIN_SENSOR_PERIOD_MS else LOCKED_STATIC_PERIOD_MS
+            return requestedDelayMs.coerceIn(minPeriod, MAX_SENSOR_PERIOD_MS)
+        }
 
         @Volatile
         private var activeInstance: QemudServer? = null
@@ -59,7 +73,7 @@ class QemudServer(
                 .edit()
                 .putBoolean(KEY_LOCK_PORTRAIT, locked)
                 .apply()
-            activeInstance?.lockPortrait = locked
+            activeInstance?.updatePortraitLock(locked)
         }
     }
 
@@ -67,6 +81,8 @@ class QemudServer(
     private var running = false
     @Volatile
     var lockPortrait: Boolean = isPortraitLocked(context)
+    @Volatile
+    private var onPortraitLockChanged: (() -> Unit)? = null
     private var serverSocket: ServerSocket? = null
 
     @Volatile
@@ -78,7 +94,15 @@ class QemudServer(
     }
 
     @Volatile
-    private var hostSensorsRegistered = false
+    private var hostAccelRegistered = false
+    @Volatile
+    private var hostMagRegistered = false
+
+    private fun updatePortraitLock(locked: Boolean) {
+        if (lockPortrait == locked) return
+        lockPortrait = locked
+        onPortraitLockChanged?.invoke()
+    }
 
     // Default upright portrait gravity until host accelerometer delivers live readings
     private val sensorLock = Any()
@@ -183,27 +207,44 @@ class QemudServer(
     override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
     }
 
-    private fun updateHostSensorRegistration(anyActive: Boolean) {
+    private fun updateHostSensorRegistration(needAccel: Boolean, needMag: Boolean) {
         val sm = sensorManager ?: return
-        if (anyActive && !hostSensorsRegistered) {
-            try {
-                sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
-                    sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
-                }
-                sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.let {
-                    sm.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
-                }
-                hostSensorsRegistered = true
-            } catch (_: Exception) {
+        synchronized(sensorLock) {
+            if (!needAccel && !needMag) {
+                unregisterHostSensorsLocked()
+                return
             }
-        } else if (!anyActive && hostSensorsRegistered) {
-            unregisterHostSensors()
+            if (hostAccelRegistered != needAccel || hostMagRegistered != needMag) {
+                unregisterHostSensorsLocked()
+                try {
+                    if (needAccel) {
+                        sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)?.let {
+                            sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+                            hostAccelRegistered = true
+                        }
+                    }
+                    if (needMag) {
+                        sm.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD)?.let {
+                            sm.registerListener(this, it, SensorManager.SENSOR_DELAY_UI)
+                            hostMagRegistered = true
+                        }
+                    }
+                } catch (_: Exception) {
+                }
+            }
         }
     }
 
     private fun unregisterHostSensors() {
-        if (!hostSensorsRegistered) return
-        hostSensorsRegistered = false
+        synchronized(sensorLock) {
+            unregisterHostSensorsLocked()
+        }
+    }
+
+    private fun unregisterHostSensorsLocked() {
+        if (!hostAccelRegistered && !hostMagRegistered) return
+        hostAccelRegistered = false
+        hostMagRegistered = false
         try {
             sensorManager?.unregisterListener(this)
         } catch (_: Exception) {
@@ -284,9 +325,24 @@ class QemudServer(
                 }
             }
 
+            val sensorTimerLock = Any()
+
             fun refreshHostSensors() {
-                val anyActive = channels.values.any { it.service == "sensors" && it.enabledMask != 0 }
-                updateHostSensorRegistration(anyActive)
+                val locked = lockPortrait
+                var needAccel = false
+                var needMag = false
+                for (ch in channels.values) {
+                    if (ch.service != "sensors") continue
+                    val mask = ch.enabledMask
+                    if (mask == 0) continue
+                    if (!locked && (mask and (BIT_ACCEL or BIT_ORIENT)) != 0) {
+                        needAccel = true
+                    }
+                    if ((mask and BIT_MAG) != 0 || (!locked && (mask and BIT_ORIENT) != 0)) {
+                        needMag = true
+                    }
+                }
+                updateHostSensorRegistration(needAccel, needMag)
             }
 
             fun sendSensorReport(ch: ChannelState) {
@@ -336,20 +392,31 @@ class QemudServer(
             }
 
             fun rescheduleSensorTimer(ch: ChannelState) {
-                ch.timerTask?.cancel(false)
-                ch.timerTask = null
-                if (ch.enabledMask != 0 && running) {
-                    val period = ch.delayMs.coerceIn(20L, 1000L)
-                    ch.timerTask = scheduler?.scheduleWithFixedDelay(
-                        {
-                            if (running && channels.containsKey(ch.id) && ch.enabledMask != 0) {
-                                sendSensorReport(ch)
-                            }
-                        },
-                        0L,
-                        period,
-                        TimeUnit.MILLISECONDS
-                    )
+                synchronized(sensorTimerLock) {
+                    ch.timerTask?.cancel(false)
+                    ch.timerTask = null
+                    if (ch.enabledMask != 0 && running) {
+                        val period = effectiveSensorPeriodMs(ch.delayMs, ch.enabledMask, lockPortrait)
+                        ch.timerTask = scheduler?.scheduleWithFixedDelay(
+                            {
+                                if (running && channels.containsKey(ch.id) && ch.enabledMask != 0) {
+                                    sendSensorReport(ch)
+                                }
+                            },
+                            0L,
+                            period,
+                            TimeUnit.MILLISECONDS
+                        )
+                    }
+                    refreshHostSensors()
+                }
+            }
+
+            onPortraitLockChanged = {
+                for (ch in channels.values) {
+                    if (ch.service == "sensors" && ch.enabledMask != 0) {
+                        rescheduleSensorTimer(ch)
+                    }
                 }
                 refreshHostSensors()
             }
@@ -515,7 +582,7 @@ class QemudServer(
                                         msg.startsWith("set-delay:") -> {
                                             val ms = msg.substring(10).trim().toLongOrNull()
                                             if (ms != null) {
-                                                ch.delayMs = ms.coerceIn(20L, 1000L)
+                                                ch.delayMs = ms.coerceIn(MIN_SENSOR_PERIOD_MS, MAX_SENSOR_PERIOD_MS)
                                                 rescheduleSensorTimer(ch)
                                             }
                                         }
@@ -550,8 +617,11 @@ class QemudServer(
                 }
             } catch (_: Exception) {
             } finally {
-                channels.values.forEach { it.timerTask?.cancel(false) }
-                channels.clear()
+                onPortraitLockChanged = null
+                synchronized(sensorTimerLock) {
+                    channels.values.forEach { it.timerTask?.cancel(false) }
+                    channels.clear()
+                }
                 unregisterHostSensors()
             }
         }

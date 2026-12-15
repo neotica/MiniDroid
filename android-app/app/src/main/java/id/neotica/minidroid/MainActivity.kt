@@ -391,8 +391,8 @@ class MainActivity : AppCompatActivity() {
                     statusText.text = "${GuestProfile.osName} (${w}×${h}) • $hint"
                 }
             },
-            onFrame = { pixels, w, h ->
-                emulatorView.updateFrame(pixels, w, h)
+            onFrame = { rgb565Bytes, w, h ->
+                emulatorView.updateFrame(rgb565Bytes, w, h)
             },
             onDisconnected = { reason ->
                 runOnUiThread {

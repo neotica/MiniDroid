@@ -43,7 +43,7 @@ class EmulatorView @JvmOverloads constructor(
             }
         }
 
-    private var bitmap: Bitmap = Bitmap.createBitmap(GuestProfile.width, GuestProfile.height, Bitmap.Config.ARGB_8888)
+    private var bitmap: Bitmap = Bitmap.createBitmap(GuestProfile.width, GuestProfile.height, Bitmap.Config.RGB_565)
     private val bitmapLock = Any()
     private val srcRect = Rect(0, 0, GuestProfile.width, GuestProfile.height)
     private val dstRect = RectF()
@@ -78,17 +78,20 @@ class EmulatorView @JvmOverloads constructor(
         setBackgroundColor(Color.parseColor("#0D0F12"))
     }
 
-    fun updateFrame(pixels: IntArray, w: Int, h: Int) {
+    fun updateFrame(rgb565Bytes: ByteArray, w: Int, h: Int) {
         var sizeChanged = false
         synchronized(bitmapLock) {
             if (bitmap.width != w || bitmap.height != h) {
                 bitmap.recycle()
-                bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+                bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.RGB_565)
                 srcRect.set(0, 0, w, h)
                 updateDstRect(width, height)
                 sizeChanged = true
             }
-            bitmap.setPixels(pixels, 0, w, 0, 0, w, h)
+            val expectedBytes = w * h * 2
+            if (rgb565Bytes.size >= expectedBytes) {
+                bitmap.copyPixelsFromBuffer(java.nio.ByteBuffer.wrap(rgb565Bytes, 0, expectedBytes))
+            }
         }
         if (sizeChanged && wrapAspectHeight) {
             post { requestLayout() }

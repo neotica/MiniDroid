@@ -39,16 +39,42 @@ typedef struct GoldfishFbState {
 
     uint32_t fb_base;
     bool base_valid;
-    bool need_update;
+    bool fb_dirty;
+    bool full_redraw;
     bool need_int;
     bool blank;
+    uint32_t idle_ticks;
     uint32_t int_status;
     uint32_t int_enable;
     uint32_t set_rotation;
     uint32_t rotation;
 
     uint8_t *raw_buf;
+    uint8_t *prev_raw_buf;
 } GoldfishFbState;
+
+/* Precomputed RGB565 -> xRGB8888 lookup table (256 KB, initialized once).
+ * Bit-replication expansion guarantees exact lossless round-trip when VNC
+ * encodes back to 16-bit RGB565, with zero integer divisions in the hot path. */
+static uint32_t rgb565_lut[65536];
+static bool rgb565_lut_ready;
+
+static void goldfish_fb_init_lut(void)
+{
+    if (rgb565_lut_ready) {
+        return;
+    }
+    for (uint32_t p = 0; p < 65536; p++) {
+        uint32_t r5 = (p >> 11) & 0x1f;
+        uint32_t g6 = (p >> 5) & 0x3f;
+        uint32_t b5 = p & 0x1f;
+        uint32_t r = (r5 << 3) | (r5 >> 2);
+        uint32_t g = (g6 << 2) | (g6 >> 4);
+        uint32_t b = (b5 << 3) | (b5 >> 2);
+        rgb565_lut[p] = (r << 16) | (g << 8) | b;
+    }
+    rgb565_lut_ready = true;
+}
 
 static void goldfish_fb_update_irq(GoldfishFbState *s)
 {
@@ -85,13 +111,14 @@ static bool goldfish_fb_gfx_update(void *opaque)
 {
     GoldfishFbState *s = opaque;
     DisplaySurface *surface = qemu_console_surface(s->con);
-    size_t fb_bytes = (size_t)s->width * (size_t)s->height * 2;
+    size_t row_bytes = (size_t)s->width * 2;
+    size_t fb_bytes = row_bytes * (size_t)s->height;
 
     if (surface_width(surface) != s->width ||
         surface_height(surface) != s->height) {
         qemu_console_resize(s->con, s->width, s->height);
         surface = qemu_console_surface(s->con);
-        s->need_update = true;
+        s->full_redraw = true;
     }
 
     if (!s->base_valid || s->fb_base == 0) {
@@ -104,46 +131,86 @@ static bool goldfish_fb_gfx_update(void *opaque)
     int dst_stride = surface_stride(surface);
 
     if (s->blank) {
-        memset(dst_base, 0, (size_t)dst_stride * (size_t)s->height);
-        qemu_console_update_full(s->con);
-        s->need_update = false;
+        if (s->full_redraw || s->fb_dirty) {
+            memset(dst_base, 0, (size_t)dst_stride * (size_t)s->height);
+            memset(s->prev_raw_buf, 0, fb_bytes);
+            qemu_console_update_full(s->con);
+            s->fb_dirty = false;
+            s->full_redraw = false;
+            s->idle_ticks = 0;
+        }
         return true;
+    }
+
+    if (!s->fb_dirty && !s->full_redraw) {
+        /* Skip most idle VNC refresh ticks to avoid holding the BQL at 33 Hz
+         * when no page flip occurred, while still polling at ~4 Hz to catch
+         * any rare single-buffered direct framebuffer writes. */
+        if (++s->idle_ticks < 8) {
+            return true;
+        }
+        s->idle_ticks = 0;
+    } else {
+        s->idle_ticks = 0;
     }
 
     address_space_read(&address_space_memory, s->fb_base,
                        MEMTXATTRS_UNSPECIFIED, s->raw_buf, fb_bytes);
 
-    int y_first = -1;
-    int y_last = -1;
+    bool force = s->full_redraw;
+    s->fb_dirty = false;
+    s->full_redraw = false;
 
-    for (int y = 0; y < s->height; y++) {
-        const uint8_t *src = s->raw_buf + (size_t)y * (size_t)s->width * 2;
-        uint32_t *dst = (uint32_t *)(dst_base + (size_t)y * (size_t)dst_stride);
-        bool row_changed = s->need_update;
-
-        for (int x = 0; x < s->width; x++) {
-            uint16_t p = lduw_le_p(src + x * 2);
-            uint32_t r = ((p >> 11) & 0x1f) * 255 / 31;
-            uint32_t g = ((p >> 5) & 0x3f) * 255 / 63;
-            uint32_t b = (p & 0x1f) * 255 / 31;
-            uint32_t pix = (r << 16) | (g << 8) | b;
-            if (dst[x] != pix) {
-                dst[x] = pix;
-                row_changed = true;
-            }
-        }
-        if (row_changed) {
-            if (y_first < 0) {
-                y_first = y;
-            }
-            y_last = y;
-        }
+    if (!force && memcmp(s->raw_buf, s->prev_raw_buf, fb_bytes) == 0) {
+        return true;
     }
 
-    s->need_update = false;
+    int y_first = -1;
+    int y_last = -1;
+    int x_first = s->width;
+    int x_last = -1;
 
-    if (y_first >= 0) {
-        qemu_console_update(s->con, 0, y_first, s->width, y_last - y_first + 1);
+    for (int y = 0; y < s->height; y++) {
+        const uint8_t *src = s->raw_buf + (size_t)y * row_bytes;
+        uint8_t *prev = s->prev_raw_buf + (size_t)y * row_bytes;
+
+        if (!force && memcmp(src, prev, row_bytes) == 0) {
+            continue;
+        }
+
+        uint32_t *dst = (uint32_t *)(dst_base + (size_t)y * (size_t)dst_stride);
+        if (force) {
+            for (int x = 0; x < s->width; x++) {
+                dst[x] = rgb565_lut[lduw_le_p(src + x * 2)];
+            }
+            x_first = 0;
+            x_last = s->width - 1;
+        } else {
+            for (int x = 0; x < s->width; x++) {
+                uint16_t p = lduw_le_p(src + x * 2);
+                uint16_t old_p = lduw_le_p(prev + x * 2);
+                if (p != old_p) {
+                    dst[x] = rgb565_lut[p];
+                    if (x < x_first) {
+                        x_first = x;
+                    }
+                    if (x > x_last) {
+                        x_last = x;
+                    }
+                }
+            }
+        }
+        memcpy(prev, src, row_bytes);
+
+        if (y_first < 0) {
+            y_first = y;
+        }
+        y_last = y;
+    }
+
+    if (y_first >= 0 && x_last >= x_first) {
+        qemu_console_update(s->con, x_first, y_first,
+                            x_last - x_first + 1, y_last - y_first + 1);
     }
 
     return true;
@@ -152,7 +219,7 @@ static bool goldfish_fb_gfx_update(void *opaque)
 static void goldfish_fb_invalidate(void *opaque)
 {
     GoldfishFbState *s = opaque;
-    s->need_update = true;
+    s->full_redraw = true;
 }
 
 static const GraphicHwOps goldfish_fb_gfx_ops = {
@@ -202,7 +269,7 @@ static void goldfish_fb_write(void *opaque, hwaddr offset,
     case FB_SET_BASE:
         s->fb_base = (uint32_t)val;
         s->int_status &= ~FB_INT_BASE_UPDATE_DONE;
-        s->need_update = true;
+        s->fb_dirty = true;
         s->need_int = true;
         s->base_valid = true;
         s->rotation = s->set_rotation;
@@ -219,7 +286,7 @@ static void goldfish_fb_write(void *opaque, hwaddr offset,
         break;
     case FB_SET_BLANK:
         s->blank = (val != 0);
-        s->need_update = true;
+        s->full_redraw = true;
         break;
     default:
         qemu_log_mask(LOG_GUEST_ERROR,
@@ -239,13 +306,18 @@ void goldfish_fb_create(GoldfishBus *bus, int id, int width, int height)
 {
     GoldfishFbState *s = g_new0(GoldfishFbState, 1);
 
+    goldfish_fb_init_lut();
+
     s->bus = bus;
     s->width = width > 0 ? width : 320;
     s->height = height > 0 ? height : 480;
     /* 160 dpi physical size in millimeters */
     s->phys_width_mm = (s->width * 254 + 800) / 1600;
     s->phys_height_mm = (s->height * 254 + 800) / 1600;
-    s->raw_buf = g_malloc0((size_t)s->width * (size_t)s->height * 2);
+    size_t fb_bytes = (size_t)s->width * (size_t)s->height * 2;
+    s->raw_buf = g_malloc0(fb_bytes);
+    s->prev_raw_buf = g_malloc0(fb_bytes);
+    s->full_redraw = true;
 
     s->dev.name = "goldfish_fb";
     s->dev.id = id;

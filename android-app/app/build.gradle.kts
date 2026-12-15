@@ -50,7 +50,7 @@ android {
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
-                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1\""
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1\""
             )
         }
 
@@ -73,7 +73,7 @@ android {
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
-                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
             )
         }
 
@@ -96,7 +96,7 @@ android {
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
-                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
             )
         }
 
@@ -119,7 +119,7 @@ android {
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
-                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
             )
         }
 
@@ -142,7 +142,7 @@ android {
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
-                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
             )
         }
 
@@ -165,7 +165,7 @@ android {
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
-                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
             )
         }
 
@@ -188,7 +188,7 @@ android {
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
-                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
             )
         }
 
@@ -212,7 +212,7 @@ android {
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
-                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
             )
         }
 
@@ -235,7 +235,7 @@ android {
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
-                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1 qemu.gles=0\""
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1 qemu.gles=0\""
             )
         }
 
@@ -260,7 +260,7 @@ android {
             buildConfigField(
                 "String",
                 "GUEST_KERNEL_APPEND",
-                "\"qemu=1 console=ttyS0 android.checkjni=1 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1 qemu.gles=0\""
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1 qemu.gles=0\""
             )
         }
 
