@@ -7,9 +7,9 @@ import org.junit.Test
 class MiniDroidCatalogTest {
 
     @Test
-    fun catalogHasAll11UniqueNonCollidingFlavors() {
+    fun catalogHasAll12UniqueNonCollidingFlavors() {
         val all = MiniDroidCatalog.all
-        assertEquals(11, all.size)
+        assertEquals(12, all.size)
 
         assertEquals("Flavor IDs must be unique", all.size, all.map { it.id }.toSet().size)
         assertEquals("Package names must be unique", all.size, all.map { it.packageName }.toSet().size)
@@ -46,7 +46,7 @@ class MiniDroidCatalogTest {
 
     @Test
     fun releasePrefixesMatchPublishedAssetNamingScheme() {
-        val sampleTag = "v1.0.0"
+        val sampleTag = "v1.0.1"
         val expectedAssets = mapOf(
             "sooner" to "MiniDroid-sooner-$sampleTag-arm64-v8a.apk",
             "base" to "MiniDroid-1.0-$sampleTag-arm64-v8a.apk",
@@ -58,7 +58,8 @@ class MiniDroidCatalogTest {
             "honeycomb" to "MiniDroid-honeycomb-$sampleTag-arm64-v8a.apk",
             "ics" to "MiniDroid-ics-$sampleTag-arm64-v8a.apk",
             "wear" to "MiniWear-$sampleTag-arm64-v8a.apk",
-            "wear71" to "MiniWear-7.1-$sampleTag-arm64-v8a.apk"
+            "wear71" to "MiniWear-7.1-$sampleTag-arm64-v8a.apk",
+            "neoticaDonut" to "NeoticaOS-1.6-$sampleTag-arm64-v8a.apk"
         )
 
         for ((id, assetName) in expectedAssets) {

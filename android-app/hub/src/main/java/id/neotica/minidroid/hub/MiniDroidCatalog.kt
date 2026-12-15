@@ -8,7 +8,8 @@ import java.net.URL
 
 enum class DeviceCategory(val label: String) {
     PHONE_TABLET("Phones & Tablets"),
-    WEAR("Wear OS / Smartwatches")
+    WEAR("Wear OS / Smartwatches"),
+    NEOTICA_OS("NeoticaOS Custom Firmware")
 }
 
 data class FlavorSpec(
@@ -195,6 +196,20 @@ object MiniDroidCatalog {
             category = DeviceCategory.WEAR,
             releaseApkPrefix = "MiniWear-7.1-",
             portOffset = 80
+        ),
+        FlavorSpec(
+            id = "neoticaDonut",
+            title = "NeoticaOS 1.6",
+            osName = "NeoticaOS 1.6",
+            codename = "Neotica Donut",
+            apiLevel = 4,
+            emoji = "\u2728",
+            accentColorHex = "#7C4DFF",
+            packageName = "id.neotica.minidroid.neotica.donut",
+            displaySummary = "320\u00D7480 \u2022 ARMv5 \u2022 128 MB \u2022 Custom AOSP",
+            category = DeviceCategory.NEOTICA_OS,
+            releaseApkPrefix = "NeoticaOS-1.6-",
+            portOffset = 110
         )
     )
 
