@@ -18,20 +18,22 @@ Powered by a custom **QEMU 11.1.3** Goldfish ARM engine packaged as a self-conta
 
 Each Android version builds as its own standalone APK with a separate package ID and port range, so you can install and run them side-by-side:
 
-| Flavor | Guest OS | Package ID | CPU / RAM | Display |
-| --- | --- | --- | --- | --- |
-| **MiniDroid Sooner** | Android M3 (`m3-rc37`, Dec 2007) | `id.neotica.minidroid.sooner` | ARMv5 / 128 MB | 320×240 (QVGA-L, D-Pad) |
-| **MiniDroid 1.0** | Android 1.0 (Base, API 1) | `id.neotica.minidroid.base` | ARMv5 / 128 MB | 320×480 |
-| **MiniDroid 1.5** | Android 1.5 (Cupcake, API 3) | `id.neotica.minidroid.cupcake` | ARMv5 / 128 MB | 320×480 |
-| **MiniDroid 1.6** | Android 1.6 (Donut, API 4) | `id.neotica.minidroid.donut` | ARMv5 / 128 MB | 320×480 |
-| **MiniDroid 2.1** | Android 2.1 (Eclair, API 7) | `id.neotica.minidroid.eclair` | ARMv5 / 256 MB | 320×480 |
-| **MiniDroid 2.2** | Android 2.2 (Froyo, API 8) | `id.neotica.minidroid.froyo` | ARMv5 / 256 MB | 320×480 |
-| **MiniDroid 2.3** | Android 2.3.3 (Gingerbread, API 10) | `id.neotica.minidroid.gingerbread` | ARMv5 / 256 MB | 320×480 |
-| **MiniDroid 3.2** | Android 3.2 (Honeycomb, API 13) | `id.neotica.minidroid.honeycomb` | ARMv5 / 512 MB | 1024×600 |
-| **MiniDroid 4.0** | Android 4.0.3 (ICS, API 15) | `id.neotica.minidroid.ics` | ARMv7 (`cortex-a8`) / 512 MB | 480×800 |
-| **MiniWear** | Android Wear 4.4W.2 (KitKat Wear, API 20) | `id.neotica.minidroid.wear` | ARMv7 (`cortex-a8`) / 512 MB | 320×320 (Round, 240 dpi) |
-| **MiniWear 7.1** | Wear OS 7.1 / Android Wear 2.0 (Nougat Wear, API 25) | `id.neotica.minidroid.wear71` | ARMv7 (`cortex-a8`) / 512 MB | 320×320 (Round, 240 dpi) |
-| **NeoticaOS 1.6** | [NeoticaOS](https://github.com/neotica-systems/NeoticaOS) 1.6 (Custom AOSP Donut, API 4) | `id.neotica.minidroid.neotica.donut` | ARMv5 / 128 MB | 320×480 |
+| Flavor | Guest OS | Package ID | CPU / RAM | Display | Recommended Host |
+| --- | --- | --- | --- | --- | --- |
+| **MiniDroid Sooner** | Android M3 (`m3-rc37`, Dec 2007) | `id.neotica.minidroid.sooner` | ARMv5 / 128 MB | 320×240 (QVGA-L, D-Pad) | Snapdragon 680 / Helio G85+, 4 GB RAM |
+| **MiniDroid 1.0** | Android 1.0 (Base, API 1) | `id.neotica.minidroid.base` | ARMv5 / 128 MB | 320×480 | Snapdragon 680 / Helio G85+, 4 GB RAM |
+| **MiniDroid 1.5** | Android 1.5 (Cupcake, API 3) | `id.neotica.minidroid.cupcake` | ARMv5 / 128 MB | 320×480 | Snapdragon 680 / Helio G85+, 4 GB RAM |
+| **MiniDroid 1.6** | Android 1.6 (Donut, API 4) | `id.neotica.minidroid.donut` | ARMv5 / 128 MB | 320×480 | Snapdragon 680 / Helio G85+, 4 GB RAM |
+| **MiniDroid 2.1** | Android 2.1 (Eclair, API 7) | `id.neotica.minidroid.eclair` | ARMv5 / 256 MB | 320×480 | Snapdragon 720G / Helio G99+, 4 GB RAM |
+| **MiniDroid 2.2** | Android 2.2 (Froyo, API 8) | `id.neotica.minidroid.froyo` | ARMv5 / 256 MB | 320×480 | Snapdragon 778G / 865 / Dimensity 8050+, 6 GB RAM |
+| **MiniDroid 2.3** | Android 2.3.3 (Gingerbread, API 10) | `id.neotica.minidroid.gingerbread` | ARMv5 / 256 MB | 320×480 | Snapdragon 778G / 865 / Dimensity 8050+, 6 GB RAM |
+| **MiniDroid 3.2** | Android 3.2 (Honeycomb, API 13) | `id.neotica.minidroid.honeycomb` | ARMv5 / 512 MB | 1024×600 | Snapdragon 888 / 8 Gen 1 / Dimensity 9000+, 8 GB RAM |
+| **MiniDroid 4.0** | Android 4.0.3 (ICS, API 15) | `id.neotica.minidroid.ics` | ARMv7 (`cortex-a8`) / 512 MB | 480×800 | Snapdragon 888 / 8 Gen 1 / Dimensity 9000+, 8 GB RAM |
+| **MiniWear** | Android Wear 4.4W.2 (KitKat Wear, API 20) | `id.neotica.minidroid.wear` | ARMv7 (`cortex-a8`) / 512 MB | 320×320 (Round, 240 dpi) | Snapdragon 888 / 8 Gen 1 / Dimensity 9000+, 8 GB RAM |
+| **MiniWear 7.1** | Wear OS 7.1 / Android Wear 2.0 (Nougat Wear, API 25) | `id.neotica.minidroid.wear71` | ARMv7 (`cortex-a8`) / 512 MB | 320×320 (Round, 240 dpi) | Snapdragon 8 Gen 2+ / Dimensity 9200+, 8 GB+ RAM |
+| **NeoticaOS 1.6** | [NeoticaOS](https://github.com/neotica-systems/NeoticaOS) 1.6 (Custom AOSP Donut, API 4) | `id.neotica.minidroid.neotica.donut` | ARMv5 / 128 MB | 320×480 | Snapdragon 680 / Helio G85+, 4 GB RAM |
+
+**Host baseline & performance note:** All flavors require **Android 9+ (`arm64-v8a`, 64-bit)** and ~**1–2 GB free storage** per installed flavor (APK + extracted ROM + 512 MB `/data` + optional virtual SD card). Because MiniDroid runs a full single-core ARM VM via QEMU TCG software emulation without GPU passthrough, **single-core CPU performance** matters much more than core count — budget phones can still boot early flavors, while Froyo/Gingerbread (Dalvik JIT) and Honeycomb/ICS/MiniWear (higher resolution, ARMv7, software-rendered UI) perform best on upper mid-range or flagship prime cores.
 
 > **MiniDroid Hub** (`id.neotica.minidroid.hub`) is a lightweight companion launcher that lists all 12 MiniDroid, MiniWear & NeoticaOS flavors, shows each installed flavor's version and update status against the latest release, highlights actively running VMs in real time, and launches any installed flavor in one tap.
 
