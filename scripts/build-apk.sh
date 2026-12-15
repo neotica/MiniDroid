@@ -49,7 +49,10 @@ fi
 
 if [ ! -f "$ASSETS/system.img.z" ]; then
     echo "Preparing $FLAVOR guest images into APK assets..."
-    "$ROOT/scripts/prepare-rom.sh" "$FLAVOR"
+    case "$FLAVOR" in
+        neotica*) "$ROOT/scripts/prepare-neotica-rom.sh" "$FLAVOR" ;;
+        *)        "$ROOT/scripts/prepare-rom.sh" "$FLAVOR" ;;
+    esac
 fi
 
 cd "$APP"
@@ -61,7 +64,8 @@ else
 fi
 
 case "$FLAVOR" in
-    wear*) echo "=== MiniWear ($FLAVOR, $BUILD_TYPE) APK ready ===" ;;
-    *)     echo "=== MiniDroid ($FLAVOR, $BUILD_TYPE) APK ready ===" ;;
+    wear*)    echo "=== MiniWear ($FLAVOR, $BUILD_TYPE) APK ready ===" ;;
+    neotica*) echo "=== NeoticaOS ($FLAVOR, $BUILD_TYPE) APK ready ===" ;;
+    *)        echo "=== MiniDroid ($FLAVOR, $BUILD_TYPE) APK ready ===" ;;
 esac
 ls -lh "$APP/app/build/outputs/apk/$FLAVOR/$BUILD_TYPE/app-$FLAVOR-$BUILD_TYPE.apk"
