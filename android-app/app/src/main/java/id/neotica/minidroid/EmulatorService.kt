@@ -93,6 +93,14 @@ class EmulatorService : Service() {
             }
         }
 
+        @Volatile
+        private var audioTap: ((ByteArray, Int) -> Unit)? = null
+
+        fun setAudioTap(tap: ((ByteArray, Int) -> Unit)?) {
+            audioTap = tap
+            activeService?.audioServer?.pcmTap = tap
+        }
+
         fun refreshNotification() {
             val svc = activeService ?: return
             if (svc.inForeground) {
@@ -223,7 +231,10 @@ class EmulatorService : Service() {
                 qemudServer = QemudServer(applicationContext, QEMUD_PORT).apply { start() }
             }
             if (audioServer == null) {
-                audioServer = AudioPlaybackServer(AUDIO_PORT).apply { start() }
+                audioServer = AudioPlaybackServer(AUDIO_PORT).apply {
+                    pcmTap = audioTap
+                    start()
+                }
             }
 
             val cmd = listOf(

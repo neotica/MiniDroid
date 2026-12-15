@@ -43,7 +43,7 @@ Each Android version builds as its own standalone APK with a separate package ID
 - **Full Hardware Emulation:** Live **3G internet** over your phone's Wi-Fi/Mobile Data, **44.1 kHz audio**, and **accelerometer/orientation sensors** (with an in-app rotation lock toggle).
 - **Expandable Storage:** `512 MB` internal `/data` storage + resizable **256 MB – 2 GB** virtual FAT32 `/sdcard` (`⋮` → *Storage / SD Card Size*).
 - **One-Tap APK Installer & Two-Way File Transfer:** Pick a shared folder on your phone, import & install `.apk` files directly into the guest OS, push/pull files live, or browse your shared folder from the guest Browser.
-- **Built-in Controls & Utilities:** Large classic **Back / Home / Menu / Recent** hardware keys, an **emulated D-Pad** (docked cleanly under Sooner's portrait display, or toggleable via long-press on `Keys`), **Fullscreen mode** (exit with system Back or edge-swipe gesture), one-tap **PNG Screenshots** (saved to `Pictures/MiniDroid/`), and a live **Logcat** viewer.
+- **Built-in Controls & Utilities:** Large classic **Back / Home / Menu / Recent** hardware keys, an **emulated D-Pad** (docked cleanly under Sooner's portrait display, or toggleable via long-press on `Keys`), **Fullscreen mode** (exit with system Back or edge-swipe gesture), one-tap **PNG Screenshots** (saved to `Pictures/MiniDroid/`), native **MP4 Screen Recording with Guest Audio** (long-press `📷 Shot` or `⋮` → *Start Screen Recording*, saved to `Movies/MiniDroid/`), and a live **Logcat** viewer.
 - **Modern Android Support:** Targets Android 16 (`targetSdk 36`) with edge-to-edge display-cutout insets, 16 KB page-size aligned `libqemu.so` for Android 15/16 devices, and signed release APKs with SHA-256 checksums.
 
 ## Download

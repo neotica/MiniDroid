@@ -24,6 +24,9 @@ class AudioPlaybackServer(
     @Volatile
     private var clientSocket: Socket? = null
 
+    @Volatile
+    var pcmTap: ((ByteArray, Int) -> Unit)? = null
+
     fun start() {
         if (running) return
         val ss = ServerSocket().apply {
@@ -129,6 +132,12 @@ class AudioPlaybackServer(
                     if (!playing) {
                         track.play()
                         playing = true
+                    }
+                    pcmTap?.let { tap ->
+                        try {
+                            tap(rx, n)
+                        } catch (_: Exception) {
+                        }
                     }
                     track.write(rx, 0, n, AudioTrack.WRITE_BLOCKING)
                 }

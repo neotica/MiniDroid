@@ -57,6 +57,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var rootLayout: LinearLayout
     private lateinit var topBar: LinearLayout
     private lateinit var statusText: TextView
+    private lateinit var recBadgeButton: Button
     private lateinit var emulatorFrame: FrameLayout
     private lateinit var emulatorView: EmulatorView
     private lateinit var dpadDock: FrameLayout
@@ -65,6 +66,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var primaryNavBar: LinearLayout
     private lateinit var secondaryNavBar: LinearLayout
     private lateinit var keysButton: Button
+    private lateinit var shotButton: Button
     private val primaryButtons = mutableListOf<Button>()
     private val heldDpadKeys = mutableSetOf<Int>()
     private var sysLeft = 0
@@ -79,6 +81,7 @@ class MainActivity : AppCompatActivity() {
     private var isFullscreen = false
     private var isDpadVisible = false
     private var vncClient: VncClient? = null
+    private var screenRecorder: ScreenRecorder? = null
     private var adbPollerRunning = false
 
     private val stateListener: (String, Boolean) -> Unit = { state, running ->
@@ -87,6 +90,7 @@ class MainActivity : AppCompatActivity() {
             if (running && vncClient == null) {
                 connectVnc()
             } else if (!running) {
+                stopScreenRecording()
                 disconnectVnc()
             }
         }
@@ -136,6 +140,18 @@ class MainActivity : AppCompatActivity() {
         topBar.addView(
             titleCol,
             LinearLayout.LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginEnd = dp(6)
+            }
+        )
+        recBadgeButton = makeTopButton("● REC 00:00", "#B71C1C") {
+            stopScreenRecording()
+        }.apply {
+            visibility = View.GONE
+            setTypeface(null, Typeface.BOLD)
+        }
+        topBar.addView(
+            recBadgeButton,
+            LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
                 marginEnd = dp(6)
             }
         )
@@ -203,7 +219,7 @@ class MainActivity : AppCompatActivity() {
 
         // Bottom controls container:
         // Row 1 (right under the emulator screen): Back, Home, Menu, Recent
-        // Row 2 (below Row 1): Search, Keys (long-press for Keyboard / D-Pad), Shot, Fullscreen
+        // Row 2 (below Row 1): Search, Keys (long-press for Keyboard / D-Pad), Shot (long-press to Record), Fullscreen
         bottomContainer = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#1A1E24"))
@@ -245,7 +261,19 @@ class MainActivity : AppCompatActivity() {
             }
         }
         secondaryNavBar.addView(keysButton, navParams())
-        secondaryNavBar.addView(makeNavButton("📷 Shot", "#20262E") { takeScreenshot() }, navParams())
+        shotButton = makeNavButton("📷 Shot", "#20262E") {
+            if (screenRecorder?.isRecording == true) {
+                stopScreenRecording()
+            } else {
+                takeScreenshot()
+            }
+        }.apply {
+            setOnLongClickListener {
+                toggleScreenRecording()
+                true
+            }
+        }
+        secondaryNavBar.addView(shotButton, navParams())
         secondaryNavBar.addView(makeNavButton("⛶ Full", "#20262E") { setFullscreen(true) }, navParams())
         bottomContainer.addView(secondaryNavBar)
 
@@ -341,6 +369,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        stopScreenRecording()
         releaseHeldDpadKeys()
         adbPollerRunning = false
         EmulatorService.removeStateListener(stateListener)
@@ -812,12 +841,90 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun toggleScreenRecording() {
+        if (screenRecorder?.isRecording == true) {
+            stopScreenRecording()
+        } else {
+            startScreenRecording()
+        }
+    }
+
+    private fun startScreenRecording() {
+        if (screenRecorder?.isRecording == true) return
+        if (!EmulatorService.isRunning) {
+            Toast.makeText(this, "Start the emulator before recording", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val recorder = ScreenRecorder(
+            context = applicationContext,
+            sizeProvider = { emulatorView.framebufferSize() },
+            frameDrawer = { canvas, outW, outH ->
+                emulatorView.drawFramebufferForRecording(canvas, outW, outH)
+            },
+            flavorName = GuestProfile.flavorName,
+            onStateChanged = { active, elapsedMs ->
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        updateRecordingUi(active, elapsedMs)
+                    }
+                }
+            },
+            onFinished = { result ->
+                runOnUiThread {
+                    screenRecorder = null
+                    if (!isDestroyed) {
+                        updateRecordingUi(false, 0L)
+                        result.onSuccess { savedPath ->
+                            Toast.makeText(this, "Recording saved: $savedPath", Toast.LENGTH_LONG).show()
+                        }.onFailure { err ->
+                            Toast.makeText(this, "Recording failed: ${err.message}", Toast.LENGTH_LONG).show()
+                        }
+                    }
+                }
+            }
+        )
+        screenRecorder = recorder
+        if (recorder.start()) {
+            Toast.makeText(this, "Recording guest screen & audio — tap ⏹ to stop", Toast.LENGTH_SHORT).show()
+        } else {
+            screenRecorder = null
+        }
+    }
+
+    private fun stopScreenRecording() {
+        val recorder = screenRecorder ?: return
+        if (recorder.isRecording) {
+            recorder.stop()
+        }
+    }
+
+    private fun updateRecordingUi(active: Boolean, elapsedMs: Long) {
+        if (active) {
+            val formatted = ScreenRecorder.formatElapsed(elapsedMs)
+            recBadgeButton.text = "● REC $formatted"
+            recBadgeButton.visibility = View.VISIBLE
+            shotButton.text = "⏹ $formatted"
+            shotButton.setBackgroundColor(Color.parseColor("#B71C1C"))
+        } else {
+            recBadgeButton.visibility = View.GONE
+            shotButton.text = "📷 Shot"
+            shotButton.setBackgroundColor(Color.parseColor("#20262E"))
+        }
+    }
+
     private fun showPowerMenu() {
         val portraitLocked = QemudServer.isPortraitLocked(this)
         val sdMb = ImageInstaller.getCurrentSdCardSizeMb(this)
         val lockOrientationName = if (isLandscapeGuest) "Landscape" else "Portrait"
+        val recActive = screenRecorder?.isRecording == true
+        val recLabel = if (recActive) {
+            "Stop Screen Recording (${ScreenRecorder.formatElapsed(screenRecorder?.elapsedMs ?: 0L)})"
+        } else {
+            "Start Screen Recording (MP4)"
+        }
         val items = arrayOf(
             "Take Screenshot",
+            recLabel,
             if (isDpadVisible) "Emulated D-Pad: ON (Hide)" else "Emulated D-Pad: OFF (Show)",
             if (isFullscreen) "Fullscreen: ON (Exit Fullscreen)" else "Fullscreen: OFF (Enter Fullscreen)",
             if (portraitLocked) "Auto-Rotation: OFF ($lockOrientationName Locked)" else "Auto-Rotation: ON (Lock $lockOrientationName)",
@@ -837,13 +944,14 @@ class MainActivity : AppCompatActivity() {
             .setItems(items) { _, which ->
                 when (which) {
                     0 -> takeScreenshot()
-                    1 -> {
+                    1 -> toggleScreenRecording()
+                    2 -> {
                         val next = !isDpadVisible
                         if (next) hideSoftKeyboard()
                         setDpadVisible(next)
                     }
-                    2 -> setFullscreen(!isFullscreen)
-                    3 -> {
+                    3 -> setFullscreen(!isFullscreen)
+                    4 -> {
                         val nextLocked = !portraitLocked
                         QemudServer.setPortraitLocked(this, nextLocked)
                         applyPortraitLock(nextLocked)
@@ -853,19 +961,21 @@ class MainActivity : AppCompatActivity() {
                             Toast.LENGTH_SHORT
                         ).show()
                     }
-                    4 -> showStorageDialog()
-                    5 -> showLogcatDialog()
-                    6 -> vncClient?.tapKey(0xFFC4) // F7 -> KEY_POWER
-                    7 -> vncClient?.tapKey(0xFFC6) // F9 -> KEY_VOLUMEUP
-                    8 -> vncClient?.tapKey(0xFFC5) // F8 -> KEY_VOLUMEDOWN
-                    9 -> vncClient?.tapKey(0xFFC3) // F6 -> KEY_CAMERA
-                    10 -> {
+                    5 -> showStorageDialog()
+                    6 -> showLogcatDialog()
+                    7 -> vncClient?.tapKey(0xFFC4) // F7 -> KEY_POWER
+                    8 -> vncClient?.tapKey(0xFFC6) // F9 -> KEY_VOLUMEUP
+                    9 -> vncClient?.tapKey(0xFFC5) // F8 -> KEY_VOLUMEDOWN
+                    10 -> vncClient?.tapKey(0xFFC3) // F6 -> KEY_CAMERA
+                    11 -> {
+                        stopScreenRecording()
                         disconnectVnc()
                         EmulatorService.restartVm(this)
                     }
-                    11 -> showLogsDialog()
-                    12 -> confirmFactoryReset()
-                    13 -> {
+                    12 -> showLogsDialog()
+                    13 -> confirmFactoryReset()
+                    14 -> {
+                        stopScreenRecording()
                         disconnectVnc()
                         EmulatorService.stopVm(this)
                         finish()

@@ -63,6 +63,12 @@ class EmulatorView @JvmOverloads constructor(
         strokeWidth = 8f
         isAntiAlias = true
     }
+    private val recDstRect = RectF()
+    private val recClipPath = Path()
+    private val recPaint = Paint().apply {
+        isFilterBitmap = false
+        isAntiAlias = false
+    }
     private var lastTouchX = -1
     private var lastTouchY = -1
 
@@ -93,6 +99,38 @@ class EmulatorView @JvmOverloads constructor(
     fun captureFramebuffer(): Bitmap {
         synchronized(bitmapLock) {
             return bitmap.copy(Bitmap.Config.ARGB_8888, false)
+        }
+    }
+
+    fun framebufferSize(): Pair<Int, Int> {
+        synchronized(bitmapLock) {
+            return bitmap.width.coerceAtLeast(1) to bitmap.height.coerceAtLeast(1)
+        }
+    }
+
+    fun drawFramebufferForRecording(canvas: Canvas, outW: Int, outH: Int) {
+        synchronized(bitmapLock) {
+            val fbW = bitmap.width.coerceAtLeast(1)
+            val fbH = bitmap.height.coerceAtLeast(1)
+            canvas.drawColor(Color.parseColor("#0D0F12"))
+            val scale = minOf(outW.toFloat() / fbW, outH.toFloat() / fbH)
+            val drawW = fbW * scale
+            val drawH = fbH * scale
+            val left = (outW - drawW) / 2f
+            val top = (outH - drawH) / 2f
+            recDstRect.set(left, top, left + drawW, top + drawH)
+            recPaint.isFilterBitmap = (scale != scale.toInt().toFloat())
+            if (GuestProfile.isCircular) {
+                recClipPath.reset()
+                recClipPath.addOval(recDstRect, Path.Direction.CW)
+                val save = canvas.save()
+                canvas.clipPath(recClipPath)
+                canvas.drawBitmap(bitmap, srcRect, recDstRect, recPaint)
+                canvas.restoreToCount(save)
+                canvas.drawOval(recDstRect, watchBezelPaint)
+            } else {
+                canvas.drawBitmap(bitmap, srcRect, recDstRect, recPaint)
+            }
         }
     }
 

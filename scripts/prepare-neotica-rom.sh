@@ -59,7 +59,18 @@ else
         API_URL="https://api.github.com/repos/$NEOTICAOS_REPO/releases/tags/$NEOTICAOS_TAG"
     fi
 
-    RELEASE_JSON="$(curl -fsSL "${AUTH_HEADER[@]}" -H "Accept: application/vnd.github+json" "$API_URL")"
+    if ! RELEASE_JSON="$(curl -fsSL "${AUTH_HEADER[@]}" -H "Accept: application/vnd.github+json" "$API_URL" 2>/dev/null)"; then
+        if command -v gh >/dev/null 2>&1; then
+            if [ "$NEOTICAOS_TAG" = "latest" ]; then
+                RELEASE_JSON="$(gh api "repos/$NEOTICAOS_REPO/releases/latest")"
+            else
+                RELEASE_JSON="$(gh api "repos/$NEOTICAOS_REPO/releases/tags/$NEOTICAOS_TAG")"
+            fi
+        else
+            echo "ERROR: Failed to query $API_URL (set GITHUB_TOKEN or authenticate gh CLI)" >&2
+            exit 1
+        fi
+    fi
 
     META_OUT="$(printf '%s' "$RELEASE_JSON" | python3 -c '
 import json, sys
@@ -160,6 +171,22 @@ cp "$EXTRACT_DIR/kernel-qemu" "$ASSETS/kernel-qemu"
 cp "$EXTRACT_DIR/ramdisk.img" "$ASSETS/ramdisk.img"
 gzip -6 -c "$EXTRACT_DIR/system.img" > "$ASSETS/system.img.z"
 gzip -6 -c "$EXTRACT_DIR/userdata.img" > "$ASSETS/userdata.img.z"
+
+# Write content fingerprint so ImageInstaller automatically refreshes system/ramdisk/kernel
+# on APK upgrade whenever a newer NeoticaOS release is bundled (preserving userdata/sdcard).
+python3 - "$ASSETS" "$RESOLVED_TAG" <<'PY'
+import hashlib, os, sys
+assets_dir, tag = sys.argv[1], sys.argv[2]
+h = hashlib.sha256()
+for name in ("kernel-qemu", "ramdisk.img", "system.img.z"):
+    with open(os.path.join(assets_dir, name), "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+fp = f"{tag}:{h.hexdigest()[:16]}"
+with open(os.path.join(assets_dir, "rom.fingerprint"), "w", encoding="utf-8") as f:
+    f.write(fp + "\n")
+print(f"Wrote rom.fingerprint: {fp}")
+PY
 
 cat > "$IMG/release.env" <<EOF
 NEOTICAOS_REPO=${NEOTICAOS_REPO}

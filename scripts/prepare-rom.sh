@@ -273,4 +273,20 @@ if [ "$IS_EXT4" -eq 1 ]; then
     gzip -6 -c "$IMG/cache.img" > "$ASSETS/cache.img.z"
 fi
 
+# Write content fingerprint so ImageInstaller automatically refreshes system/ramdisk/kernel
+# on APK upgrade whenever a newer ROM or HoloMarket build is bundled.
+python3 - "$ASSETS" "$FLAVOR" <<'PY'
+import hashlib, os, sys
+assets_dir, flavor = sys.argv[1], sys.argv[2]
+h = hashlib.sha256()
+for name in ("kernel-qemu", "ramdisk.img", "system.img.z"):
+    with open(os.path.join(assets_dir, name), "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+fp = f"{flavor}:{h.hexdigest()[:16]}"
+with open(os.path.join(assets_dir, "rom.fingerprint"), "w", encoding="utf-8") as f:
+    f.write(fp + "\n")
+print(f"Wrote rom.fingerprint: {fp}")
+PY
+
 ls -lh "$ASSETS"

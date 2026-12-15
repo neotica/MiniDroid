@@ -16,6 +16,7 @@ object ImageInstaller {
     fun imagesDir(context: Context): File = File(context.filesDir, "images").apply { mkdirs() }
     fun keymapsDir(context: Context): File = File(context.filesDir, "keymaps").apply { mkdirs() }
     private fun romVersionFile(context: Context) = File(imagesDir(context), ".rom_version")
+    private fun romFingerprintFile(context: Context) = File(imagesDir(context), ".rom_fingerprint")
 
     fun getConfiguredSdCardMb(context: Context): Int {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -54,6 +55,14 @@ object ImageInstaller {
     fun enUsKeymapFile(context: Context) = File(keymapsDir(context), "en-us")
     fun bootLogFile(context: Context) = File(context.filesDir, "boot.log")
 
+    private fun readAssetText(context: Context, assetPath: String): String? {
+        return try {
+            context.assets.open(assetPath).bufferedReader().use { it.readText().trim() }.ifEmpty { null }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun ensureImagesExtracted(context: Context, onProgress: (String) -> Unit) {
         val dir = imagesDir(context)
         dir.mkdirs()
@@ -62,19 +71,30 @@ object ImageInstaller {
         copyAssetIfMissing(context, "$KEYMAP_DIR/en-us", enUsKeymapFile(context)) {
             onProgress("Extracting QEMU keymap...")
         }
-        copyAssetIfMissing(context, "$ASSET_DIR/kernel-qemu", kernelFile(context)) {
-            onProgress("Extracting Linux kernel...")
-        }
         val storedRomVersion = try {
             romVersionFile(context).takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: 0
         } catch (_: Exception) {
             0
         }
+        val bundledFingerprint = readAssetText(context, "$ASSET_DIR/rom.fingerprint")
+        val storedFingerprint = try {
+            romFingerprintFile(context).takeIf { it.exists() }?.readText()?.trim()
+        } catch (_: Exception) {
+            null
+        }
+        val needsRomRefresh = storedRomVersion < romVersion ||
+            (bundledFingerprint != null && bundledFingerprint != storedFingerprint)
+
+        val kernel = kernelFile(context)
         val ramdisk = ramdiskFile(context)
         val sysFile = systemFile(context)
-        if (storedRomVersion < romVersion) {
+        if (needsRomRefresh) {
+            if (kernel.exists()) kernel.delete()
             if (ramdisk.exists()) ramdisk.delete()
             if (sysFile.exists()) sysFile.delete()
+        }
+        copyAssetIfMissing(context, "$ASSET_DIR/kernel-qemu", kernel) {
+            onProgress("Extracting Linux kernel...")
         }
         copyAssetIfMissing(context, "$ASSET_DIR/ramdisk.img", ramdisk) {
             onProgress("Extracting ramdisk...")
@@ -82,9 +102,12 @@ object ImageInstaller {
         gunzipAssetIfMissing(context, "$ASSET_DIR/system.img.z", sysFile) {
             onProgress("Extracting ${GuestProfile.osName} system image...")
         }
-        if (storedRomVersion < romVersion) {
+        if (needsRomRefresh) {
             try {
                 romVersionFile(context).writeText(romVersion.toString())
+                if (bundledFingerprint != null) {
+                    romFingerprintFile(context).writeText(bundledFingerprint)
+                }
             } catch (_: Exception) {
             }
         }
