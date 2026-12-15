@@ -297,7 +297,7 @@ android {
             buildConfigField("String", "GUEST_OS_NAME", "\"NeoticaOS 1.6\"")
             buildConfigField("String", "GUEST_CODENAME", "\"Neotica Donut\"")
             buildConfigField("String", "GUEST_EMOJI", "\"\u2728\"")
-            buildConfigField("String", "GUEST_ACCENT_COLOR", "\"#7C4DFF\"")
+            buildConfigField("String", "GUEST_ACCENT_COLOR", "\"#5A65B8\"")
             buildConfigField("int", "GUEST_API_LEVEL", "4")
             buildConfigField("String", "GUEST_CPU", "\"arm926\"")
             buildConfigField("int", "GUEST_RAM_MB", "128")

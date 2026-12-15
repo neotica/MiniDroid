@@ -312,14 +312,8 @@ class HubActivity : AppCompatActivity() {
             }
         }
 
-        // Left app icon (actual installed launcher icon if installed, otherwise colored emoji badge)
-        val iconContainer = LinearLayout(this).apply {
-            gravity = Gravity.CENTER
-            background = GradientDrawable().apply {
-                setColor(if (isInstalled) Color.TRANSPARENT else withAlpha(accent, 42))
-                cornerRadius = dp(10).toFloat()
-            }
-        }
+        // Left app icon (actual installed launcher icon if installed, otherwise bundled emblem or colored emoji badge)
+        val fallbackDrawableRes = if (spec.id == "neoticaDonut") R.drawable.ic_neoticaos_emblem else 0
         val appDrawable = if (isInstalled) {
             try {
                 packageManager.getApplicationIcon(spec.packageName)
@@ -329,10 +323,23 @@ class HubActivity : AppCompatActivity() {
         } else {
             null
         }
+        val iconContainer = LinearLayout(this).apply {
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(if (appDrawable != null || fallbackDrawableRes != 0) Color.TRANSPARENT else withAlpha(accent, 42))
+                cornerRadius = dp(10).toFloat()
+            }
+        }
         if (appDrawable != null) {
             iconContainer.addView(ImageView(this).apply {
                 setImageDrawable(appDrawable)
                 scaleType = ImageView.ScaleType.FIT_CENTER
+            }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        } else if (fallbackDrawableRes != 0) {
+            iconContainer.addView(ImageView(this).apply {
+                setImageResource(fallbackDrawableRes)
+                scaleType = ImageView.ScaleType.FIT_CENTER
+                alpha = 0.78f
             }, LinearLayout.LayoutParams(dp(44), dp(44)))
         } else {
             iconContainer.addView(TextView(this).apply {

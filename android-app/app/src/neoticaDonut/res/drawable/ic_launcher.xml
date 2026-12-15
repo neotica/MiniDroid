@@ -1,63 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- NeoticaOS 1.6 (Custom AOSP Donut) launcher icon with violet Neotica donut badge -->
+<!-- NeoticaOS 1.6 official emblem launcher icon -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Deep Neotica background -->
-    <path
-        android:fillColor="#161329"
-        android:pathData="M0,0h108v108h-108z" />
-    <!-- MiniDroid Bugdroid (Neotica mint-cyan accent) -->
-    <path
-        android:fillColor="#7C4DFF"
-        android:pathData="M31,45 C31,32 40,25 51,25 C62,25 71,32 71,45 Z" />
-    <path
-        android:fillColor="#7C4DFF"
-        android:pathData="M31,48 L71,48 L71,74 C71,77 69,79 66,79 L36,79 C33,79 31,77 31,74 Z" />
-    <!-- Eyes -->
-    <path
-        android:fillColor="#161329"
-        android:pathData="M41,36 A3,3 0 1,0 41,42 A3,3 0 1,0 41,36 Z" />
-    <path
-        android:fillColor="#161329"
-        android:pathData="M61,36 A3,3 0 1,0 61,42 A3,3 0 1,0 61,36 Z" />
-    <!-- Subtle 'N' emblem on chest -->
-    <path
-        android:fillColor="#E0F7FA"
-        android:pathData="M44,70 L44,56 L47,56 L55,65.5 L55,56 L58,56 L58,70 L55,70 L47,60.5 L47,70 Z" />
 
-    <!-- Bottom-right Neotica Donut badge -->
+    <!-- Deep NeoticaOS indigo background -->
     <path
-        android:fillColor="#161329"
-        android:pathData="M74,54 A20,20 0 1,0 74,94 A20,20 0 1,0 74,54 Z" />
+        android:fillColor="#292653"
+        android:pathData="M0,0h108v108h-108z" />
+
+    <!-- NeoticaOS primary fin / sail -->
     <path
-        android:fillColor="#00BCD4"
-        android:pathData="M74,57 A17,17 0 1,0 74,91 A17,17 0 1,0 74,57 Z" />
-    <!-- Dough ring -->
+        android:fillColor="#A4B6FF"
+        android:pathData="M30.46,16.53 L26.47,21.31 L33.41,60.10 L29.19,74.17 A53.26,53.26 0 0,0 77.63,73.62 Z" />
+
+    <!-- NeoticaOS bottom curved accent band -->
     <path
-        android:fillColor="#F5C07A"
-        android:pathData="M74,62 A12,12 0 1,0 74,86 A12,12 0 1,0 74,62 Z" />
-    <!-- Violet icing -->
-    <path
-        android:fillColor="#B388FF"
-        android:pathData="M74,62.5 A11.5,11.5 0 1,0 74,85.5 A11.5,11.5 0 1,0 74,62.5 Z" />
-    <!-- Donut center hole -->
-    <path
-        android:fillColor="#00BCD4"
-        android:pathData="M74,69.5 A4.5,4.5 0 1,0 74,78.5 A4.5,4.5 0 1,0 74,69.5 Z" />
-    <!-- Sprinkles -->
-    <path
-        android:fillColor="#80DEEA"
-        android:pathData="M68,66 L71,65 L71.6,66.8 L68.6,67.8 Z" />
-    <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M78,66 L81,68 L80,69.5 L77,67.5 Z" />
-    <path
-        android:fillColor="#FFF176"
-        android:pathData="M80,76 L82,79 L80.3,80 L78.3,77 Z" />
-    <path
-        android:fillColor="#FF80AB"
-        android:pathData="M66,76 L69,78 L68,79.6 L65,77.6 Z" />
+        android:fillColor="#788ACC"
+        android:pathData="M27.90,78.45 A64.62,64.62 0 0,0 80.97,77.65 L85.73,83.41 A54.14,54.14 0 0,1 26.46,83.27 Z" />
 </vector>

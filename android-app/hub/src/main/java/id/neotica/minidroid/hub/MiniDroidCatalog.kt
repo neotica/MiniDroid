@@ -204,7 +204,7 @@ object MiniDroidCatalog {
             codename = "Neotica Donut",
             apiLevel = 4,
             emoji = "\u2728",
-            accentColorHex = "#7C4DFF",
+            accentColorHex = "#5A65B8",
             packageName = "id.neotica.minidroid.neotica.donut",
             displaySummary = "320\u00D7480 \u2022 ARMv5 \u2022 128 MB \u2022 Custom AOSP",
             category = DeviceCategory.NEOTICA_OS,
