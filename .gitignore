@@ -38,10 +38,3 @@ android-app/**/*.iml
 android-app/.idea/
 android-app/app/src/main/jniLibs/
 android-app/app/src/*/assets/images/
-
-# Custom Neotica AOSP firmware working trees & outputs
-firmware/*/work/
-firmware/*/out/
-firmware/*/dist/
-__pycache__/
-
