@@ -274,12 +274,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
         secondaryNavBar.addView(shotButton, navParams())
+        val lockKeysym = if (GuestProfile.apiLevel <= 7) 0xFF57 else 0xFFC4
         secondaryNavBar.addView(
             makeNavButton("🔒 Lock", "#20262E") {
-                vncClient?.tapKey(0xFFC4) // F7 -> KEY_POWER (lock / wake)
+                vncClient?.tapKey(lockKeysym) // ENDCALL (API <= 7) or POWER (API >= 8)
             }.apply {
                 setOnLongClickListener {
-                    vncClient?.holdKey(0xFFC4, 1000L) // Long-press Power -> Power Off dialog
+                    vncClient?.holdKey(lockKeysym, 1000L) // Long-press -> Power Off dialog
                     true
                 }
             },
@@ -974,7 +975,7 @@ class MainActivity : AppCompatActivity() {
                     }
                     5 -> showStorageDialog()
                     6 -> showLogcatDialog()
-                    7 -> vncClient?.tapKey(0xFFC4) // F7 -> KEY_POWER
+                    7 -> vncClient?.tapKey(if (GuestProfile.apiLevel <= 7) 0xFF57 else 0xFFC4) // ENDCALL / KEY_POWER
                     8 -> vncClient?.tapKey(0xFFC6) // F9 -> KEY_VOLUMEUP
                     9 -> vncClient?.tapKey(0xFFC5) // F8 -> KEY_VOLUMEDOWN
                     10 -> vncClient?.tapKey(0xFFC3) // F6 -> KEY_CAMERA
