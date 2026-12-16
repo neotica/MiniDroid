@@ -274,6 +274,17 @@ class MainActivity : AppCompatActivity() {
             }
         }
         secondaryNavBar.addView(shotButton, navParams())
+        secondaryNavBar.addView(
+            makeNavButton("🔒 Lock", "#20262E") {
+                vncClient?.tapKey(0xFFC4) // F7 -> KEY_POWER (lock / wake)
+            }.apply {
+                setOnLongClickListener {
+                    vncClient?.holdKey(0xFFC4, 1000L) // Long-press Power -> Power Off dialog
+                    true
+                }
+            },
+            navParams()
+        )
         secondaryNavBar.addView(makeNavButton("⛶ Full", "#20262E") { setFullscreen(true) }, navParams())
         bottomContainer.addView(secondaryNavBar)
 
