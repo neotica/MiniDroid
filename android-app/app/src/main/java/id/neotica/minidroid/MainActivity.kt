@@ -80,6 +80,7 @@ class MainActivity : AppCompatActivity() {
     private var imeBottom = 0
     private var isFullscreen = false
     private var isDpadVisible = false
+    private var selectedSkin: DeviceSkinSpec = DeviceSkins.NONE
     private var vncClient: VncClient? = null
     private var screenRecorder: ScreenRecorder? = null
     private var adbPollerRunning = false
@@ -310,6 +311,7 @@ class MainActivity : AppCompatActivity() {
             applyInsetsPadding()
             insets
         }
+        selectedSkin = DeviceSkins.getSelected(this)
         applyOrientationChrome(resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
         if (GuestProfile.flavorName == "sooner") {
             setDpadVisible(true)
@@ -650,6 +652,21 @@ class MainActivity : AppCompatActivity() {
             }
         }
         applyInsetsPadding()
+        val activeSkin = if (!landscape &&
+            DeviceSkins.isCompatibleWithGuest(
+                selectedSkin,
+                GuestProfile.width,
+                GuestProfile.height,
+                GuestProfile.isCircular
+            )
+        ) {
+            selectedSkin
+        } else {
+            DeviceSkins.NONE
+        }
+        emulatorView.deviceSkin = activeSkin
+        primaryNavBar.visibility = if (activeSkin.hasBuiltInNavKeys) View.GONE else View.VISIBLE
+
         val dockSoonerPortrait = GuestProfile.flavorName == "sooner" && !landscape
         emulatorView.wrapAspectHeight = dockSoonerPortrait
         emulatorView.alignTop = dockSoonerPortrait
@@ -934,66 +951,89 @@ class MainActivity : AppCompatActivity() {
         } else {
             "Start Screen Recording (MP4)"
         }
-        val items = arrayOf(
-            "Take Screenshot",
-            recLabel,
-            if (isDpadVisible) "Emulated D-Pad: ON (Hide)" else "Emulated D-Pad: OFF (Show)",
-            if (isFullscreen) "Fullscreen: ON (Exit Fullscreen)" else "Fullscreen: OFF (Enter Fullscreen)",
-            if (portraitLocked) "Auto-Rotation: OFF ($lockOrientationName Locked)" else "Auto-Rotation: ON (Lock $lockOrientationName)",
-            "Storage / SD Card Size ($sdMb MB)",
-            "Logcat (AndroidRuntime)",
-            "Power Button (Wake / Sleep)",
-            "Guest Volume Up",
-            "Guest Volume Down",
-            "Camera Shutter Button",
-            "Reboot ${GuestProfile.osName}",
-            "View Boot / QEMU Logs",
-            "Factory Reset Userdata",
-            "Shut Down Emulator"
+        val availableSkins = DeviceSkins.availableForGuest(
+            GuestProfile.width,
+            GuestProfile.height,
+            GuestProfile.isCircular
         )
+
+        val entries = mutableListOf<Pair<String, () -> Unit>>()
+        entries += "Take Screenshot" to { takeScreenshot() }
+        entries += recLabel to { toggleScreenRecording() }
+        if (availableSkins.size > 1) {
+            entries += "Device Skin: ${selectedSkin.displayName}" to { showDeviceSkinDialog(availableSkins) }
+        }
+        entries += (if (isDpadVisible) "Emulated D-Pad: ON (Hide)" else "Emulated D-Pad: OFF (Show)") to {
+            val next = !isDpadVisible
+            if (next) hideSoftKeyboard()
+            setDpadVisible(next)
+        }
+        entries += (if (isFullscreen) "Fullscreen: ON (Exit Fullscreen)" else "Fullscreen: OFF (Enter Fullscreen)") to {
+            setFullscreen(!isFullscreen)
+        }
+        entries += (if (portraitLocked) "Auto-Rotation: OFF ($lockOrientationName Locked)" else "Auto-Rotation: ON (Lock $lockOrientationName)") to {
+            val nextLocked = !portraitLocked
+            QemudServer.setPortraitLocked(this, nextLocked)
+            applyPortraitLock(nextLocked)
+            Toast.makeText(
+                this,
+                if (nextLocked) "$lockOrientationName locked (auto-rotation OFF)" else "Auto-rotation ON",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+        entries += "Storage / SD Card Size ($sdMb MB)" to { showStorageDialog() }
+        entries += "Logcat (AndroidRuntime)" to { showLogcatDialog() }
+        entries += "Power Button (Wake / Sleep)" to {
+            vncClient?.tapKey(if (GuestProfile.apiLevel <= 7) 0xFF57 else 0xFFC4) // ENDCALL / KEY_POWER
+        }
+        entries += "Guest Volume Up" to { vncClient?.tapKey(0xFFC6) } // F9 -> KEY_VOLUMEUP
+        entries += "Guest Volume Down" to { vncClient?.tapKey(0xFFC5) } // F8 -> KEY_VOLUMEDOWN
+        entries += "Camera Shutter Button" to { vncClient?.tapKey(0xFFC3) } // F6 -> KEY_CAMERA
+        entries += "Reboot ${GuestProfile.osName}" to {
+            stopScreenRecording()
+            disconnectVnc()
+            EmulatorService.restartVm(this)
+        }
+        entries += "View Boot / QEMU Logs" to { showLogsDialog() }
+        entries += "Factory Reset Userdata" to { confirmFactoryReset() }
+        entries += "Shut Down Emulator" to {
+            stopScreenRecording()
+            disconnectVnc()
+            EmulatorService.stopVm(this)
+            finish()
+        }
+
+        val items = entries.map { it.first }.toTypedArray()
         AlertDialog.Builder(this)
             .setTitle("${GuestProfile.appTitle} Controls")
             .setItems(items) { _, which ->
-                when (which) {
-                    0 -> takeScreenshot()
-                    1 -> toggleScreenRecording()
-                    2 -> {
-                        val next = !isDpadVisible
-                        if (next) hideSoftKeyboard()
-                        setDpadVisible(next)
-                    }
-                    3 -> setFullscreen(!isFullscreen)
-                    4 -> {
-                        val nextLocked = !portraitLocked
-                        QemudServer.setPortraitLocked(this, nextLocked)
-                        applyPortraitLock(nextLocked)
-                        Toast.makeText(
-                            this,
-                            if (nextLocked) "$lockOrientationName locked (auto-rotation OFF)" else "Auto-rotation ON",
-                            Toast.LENGTH_SHORT
-                        ).show()
-                    }
-                    5 -> showStorageDialog()
-                    6 -> showLogcatDialog()
-                    7 -> vncClient?.tapKey(if (GuestProfile.apiLevel <= 7) 0xFF57 else 0xFFC4) // ENDCALL / KEY_POWER
-                    8 -> vncClient?.tapKey(0xFFC6) // F9 -> KEY_VOLUMEUP
-                    9 -> vncClient?.tapKey(0xFFC5) // F8 -> KEY_VOLUMEDOWN
-                    10 -> vncClient?.tapKey(0xFFC3) // F6 -> KEY_CAMERA
-                    11 -> {
-                        stopScreenRecording()
-                        disconnectVnc()
-                        EmulatorService.restartVm(this)
-                    }
-                    12 -> showLogsDialog()
-                    13 -> confirmFactoryReset()
-                    14 -> {
-                        stopScreenRecording()
-                        disconnectVnc()
-                        EmulatorService.stopVm(this)
-                        finish()
-                    }
-                }
+                entries.getOrNull(which)?.second?.invoke()
             }
+            .show()
+    }
+
+    private fun showDeviceSkinDialog(availableSkins: List<DeviceSkinSpec>) {
+        val labels = availableSkins.map { skin ->
+            "${skin.displayName}\n${skin.subtitle}"
+        }.toTypedArray()
+        val checkedIndex = availableSkins.indexOfFirst { it.id == selectedSkin.id }.coerceAtLeast(0)
+        AlertDialog.Builder(this)
+            .setTitle("Device Skin")
+            .setSingleChoiceItems(labels, checkedIndex) { dialog, which ->
+                val chosen = availableSkins[which]
+                selectedSkin = chosen
+                DeviceSkins.setSelected(this, chosen)
+                val landscape = resources.configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
+                applyOrientationChrome(landscape)
+                dialog.dismiss()
+                val hint = if (chosen.isFrame) {
+                    "${chosen.displayName} enabled — tap keys or drag the trackball!"
+                } else {
+                    "Device frame hidden (Clean mode)"
+                }
+                Toast.makeText(this, hint, Toast.LENGTH_SHORT).show()
+            }
+            .setNegativeButton("Close", null)
             .show()
     }
 

@@ -10,16 +10,19 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.text.InputType
 import android.util.AttributeSet
+import android.view.HapticFeedbackConstants
 import android.view.KeyEvent
 import android.view.MotionEvent
 import android.view.View
 import android.view.inputmethod.BaseInputConnection
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
+import kotlin.math.abs
 
 /**
- * Displays the guest framebuffer with aspect-ratio preservation,
- * maps touch input 1:1 to Goldfish touchscreen coordinates, and forwards IME/keyboard input.
+ * Displays the guest framebuffer with aspect-ratio preservation (or inside an optional
+ * interactive simulator DeviceSkin such as the HTC Dream / G1), maps touch input 1:1 to
+ * Goldfish touchscreen coordinates, and forwards IME/keyboard + hardware skin button input.
  */
 class EmulatorView @JvmOverloads constructor(
     context: Context,
@@ -27,6 +30,16 @@ class EmulatorView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     var vncClient: VncClient? = null
+    var deviceSkin: DeviceSkinSpec = DeviceSkins.NONE
+        set(value) {
+            if (field.id != value.id) {
+                field = value
+                clearSkinInteraction()
+                recycleSkinBitmap()
+                updateDstRect(width, height)
+                invalidate()
+            }
+        }
     var alignTop: Boolean = false
         set(value) {
             if (field != value) {
@@ -47,6 +60,10 @@ class EmulatorView @JvmOverloads constructor(
     private val bitmapLock = Any()
     private val srcRect = Rect(0, 0, GuestProfile.width, GuestProfile.height)
     private val dstRect = RectF()
+    private val frameRect = RectF()
+    private var frameSkinRect = SkinRect(0f, 0f, 0f, 0f)
+    private var skinBitmap: Bitmap? = null
+    private var skinBitmapId: String = ""
     private val circularClipPath = Path()
     private val paint = Paint().apply {
         isFilterBitmap = true
@@ -56,6 +73,9 @@ class EmulatorView @JvmOverloads constructor(
         color = Color.parseColor("#2E343E")
         style = Paint.Style.STROKE
         strokeWidth = 2f
+    }
+    private val screenBgPaint = Paint().apply {
+        color = Color.BLACK
     }
     private val watchBezelPaint = Paint().apply {
         color = Color.parseColor("#37474F")
@@ -71,6 +91,32 @@ class EmulatorView @JvmOverloads constructor(
     }
     private var lastTouchX = -1
     private var lastTouchY = -1
+    private var touchingScreen = false
+
+    // Interactive hardware skin button / trackball touch state
+    private var pressedSkinButton: SkinButton? = null
+    private var skinLongPressFired = false
+    private var trackballLastX = 0f
+    private var trackballLastY = 0f
+    private var trackballMoved = false
+    private val skinLongPressRunnable = Runnable {
+        val btn = pressedSkinButton ?: return@Runnable
+        val client = vncClient ?: return@Runnable
+        when (btn.action) {
+            SkinButtonAction.HOME -> {
+                skinLongPressFired = true
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                client.holdKey(0xFF50, 750L) // Long-press Home -> Recent Apps
+            }
+            SkinButtonAction.POWER_END -> {
+                skinLongPressFired = true
+                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+                val lockKey = if (GuestProfile.apiLevel <= 7) 0xFF57 else 0xFFC4
+                client.holdKey(lockKey, 1000L) // Long-press Power/End -> Power Off dialog
+            }
+            else -> Unit
+        }
+    }
 
     init {
         isFocusable = true
@@ -165,10 +211,59 @@ class EmulatorView @JvmOverloads constructor(
         updateDstRect(w, h)
     }
 
+    private fun clearSkinInteraction() {
+        removeCallbacks(skinLongPressRunnable)
+        pressedSkinButton = null
+        skinLongPressFired = false
+        trackballMoved = false
+    }
+
+    private fun recycleSkinBitmap() {
+        skinBitmap?.recycle()
+        skinBitmap = null
+        skinBitmapId = ""
+    }
+
+    override fun onDetachedFromWindow() {
+        clearSkinInteraction()
+        recycleSkinBitmap()
+        super.onDetachedFromWindow()
+    }
+
     private fun updateDstRect(viewW: Int, viewH: Int) {
         if (viewW <= 0 || viewH <= 0) return
         val fbW = bitmap.width.toFloat()
         val fbH = bitmap.height.toFloat()
+        val activeSkin = deviceSkin
+        if (activeSkin.isFrame && !GuestProfile.isCircular) {
+            val pad = 4f * resources.displayMetrics.density
+            val fRect = DeviceSkins.computeFrameRect(viewW.toFloat(), viewH.toFloat(), activeSkin, pad)
+            frameSkinRect = fRect
+            frameRect.set(fRect.left, fRect.top, fRect.right, fRect.bottom)
+
+            val opening = DeviceSkins.mapSkinRectToView(activeSkin, fRect, activeSkin.screenRect)
+            val openW = opening.width.coerceAtLeast(1f)
+            val openH = opening.height.coerceAtLeast(1f)
+            val scale = minOf(openW / fbW, openH / fbH)
+            val drawW = fbW * scale
+            val drawH = fbH * scale
+            val left = opening.left + (openW - drawW) * 0.5f
+            val top = opening.top + (openH - drawH) * 0.5f
+            dstRect.set(left, top, left + drawW, top + drawH)
+            circularClipPath.reset()
+
+            val targetW = frameRect.width().toInt().coerceAtLeast(1)
+            val targetH = frameRect.height().toInt().coerceAtLeast(1)
+            val cur = skinBitmap
+            if (cur == null || skinBitmapId != activeSkin.id || cur.width != targetW || cur.height != targetH) {
+                recycleSkinBitmap()
+                skinBitmap = DeviceSkinRenderer.renderFrameBitmap(activeSkin, targetW, targetH)
+                skinBitmapId = activeSkin.id
+            }
+            return
+        }
+
+        frameRect.setEmpty()
         val pad = if (GuestProfile.isCircular) 16f else 0f
         val availW = (viewW - pad * 2f).coerceAtLeast(1f)
         val availH = (viewH - pad * 2f).coerceAtLeast(1f)
@@ -188,7 +283,19 @@ class EmulatorView @JvmOverloads constructor(
         super.onDraw(canvas)
         synchronized(bitmapLock) {
             if (dstRect.isEmpty) updateDstRect(width, height)
-            if (GuestProfile.isCircular) {
+            val activeSkin = deviceSkin
+            if (activeSkin.isFrame && !GuestProfile.isCircular) {
+                // Fill display opening with black behind non-2:3 screens (e.g. 480x800 ICS)
+                val opening = DeviceSkins.mapSkinRectToView(activeSkin, frameSkinRect, activeSkin.screenRect)
+                canvas.drawRect(opening.left, opening.top, opening.right, opening.bottom, screenBgPaint)
+                canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
+                skinBitmap?.let { frameBmp ->
+                    canvas.drawBitmap(frameBmp, null, frameRect, paint)
+                }
+                pressedSkinButton?.let { pressed ->
+                    DeviceSkinRenderer.drawPressedOverlay(canvas, activeSkin, frameRect, pressed)
+                }
+            } else if (GuestProfile.isCircular) {
                 val save = canvas.save()
                 canvas.clipPath(circularClipPath)
                 canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
@@ -204,6 +311,92 @@ class EmulatorView @JvmOverloads constructor(
     override fun onTouchEvent(event: MotionEvent): Boolean {
         val client = vncClient ?: return true
         if (dstRect.width() <= 0f || dstRect.height() <= 0f) return true
+
+        val activeSkin = deviceSkin
+        if (activeSkin.isFrame && !GuestProfile.isCircular) {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    val hitBtn = DeviceSkins.hitTestButton(activeSkin, frameSkinRect, event.x, event.y)
+                    if (hitBtn != null) {
+                        touchingScreen = false
+                        pressedSkinButton = hitBtn
+                        skinLongPressFired = false
+                        trackballMoved = false
+                        trackballLastX = event.x
+                        trackballLastY = event.y
+                        performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        if (hitBtn.action == SkinButtonAction.HOME || hitBtn.action == SkinButtonAction.POWER_END) {
+                            postDelayed(skinLongPressRunnable, 550L)
+                        }
+                        invalidate()
+                        return true
+                    }
+                    if (!dstRect.contains(event.x, event.y)) {
+                        // Touch landed on non-interactive bezel; ignore cleanly
+                        touchingScreen = false
+                        return true
+                    }
+                    touchingScreen = true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val btn = pressedSkinButton
+                    if (btn != null) {
+                        if (btn.action == SkinButtonAction.TRACKBALL) {
+                            val stepPx = 18f * resources.displayMetrics.density
+                            val dx = event.x - trackballLastX
+                            val dy = event.y - trackballLastY
+                            if (abs(dx) >= stepPx || abs(dy) >= stepPx) {
+                                trackballMoved = true
+                                if (abs(dx) >= abs(dy)) {
+                                    client.tapKey(if (dx > 0f) 0xFF53 else 0xFF51) // Right / Left
+                                } else {
+                                    client.tapKey(if (dy > 0f) 0xFF54 else 0xFF52) // Down / Up
+                                }
+                                performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK)
+                                trackballLastX = event.x
+                                trackballLastY = event.y
+                            }
+                        } else {
+                            val stillHit = DeviceSkins.hitTestButton(activeSkin, frameSkinRect, event.x, event.y)
+                            if (stillHit?.id != btn.id) {
+                                clearSkinInteraction()
+                                invalidate()
+                            }
+                        }
+                        return true
+                    }
+                    if (!touchingScreen) return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    val btn = pressedSkinButton
+                    if (btn != null) {
+                        val isCancel = event.actionMasked == MotionEvent.ACTION_CANCEL
+                        val firedLong = skinLongPressFired
+                        val movedBall = trackballMoved
+                        clearSkinInteraction()
+                        invalidate()
+                        if (!isCancel && !firedLong) {
+                            when (btn.action) {
+                                SkinButtonAction.HOME -> client.tapKey(0xFF50)
+                                SkinButtonAction.MENU -> client.tapKey(0xFFBE)
+                                SkinButtonAction.BACK -> client.tapKey(0xFF1B)
+                                SkinButtonAction.POWER_END -> {
+                                    val lockKey = if (GuestProfile.apiLevel <= 7) 0xFF57 else 0xFFC4
+                                    client.tapKey(lockKey)
+                                }
+                                SkinButtonAction.TRACKBALL -> {
+                                    if (!movedBall) {
+                                        client.tapKey(0xFF8D) // DPAD_CENTER / OK
+                                    }
+                                }
+                            }
+                        }
+                        return true
+                    }
+                    if (!touchingScreen) return true
+                }
+            }
+        }
 
         val gx = (((event.x - dstRect.left) / dstRect.width()) * client.fbWidth).toInt()
             .coerceIn(0, client.fbWidth - 1)
@@ -225,6 +418,7 @@ class EmulatorView @JvmOverloads constructor(
                 }
             }
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                touchingScreen = false
                 lastTouchX = -1
                 lastTouchY = -1
                 client.sendPointer(gx, gy, pressed = false)
