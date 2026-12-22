@@ -145,7 +145,66 @@ object DeviceSkins {
         assetPath = "skins/htc_dream_black.png"
     )
 
-    val all: List<DeviceSkinSpec> = listOf(NONE, HTC_DREAM_BLACK)
+    /**
+     * HTC Dream / T-Mobile G1 (White, 2008) — photographic pearl-white hardware skin (400 x 814)
+     * with an exact 320 x 480 HVGA display cutout and interactive chin keys + trackball.
+     */
+    val HTC_DREAM_WHITE = DeviceSkinSpec(
+        id = "htc_dream_white",
+        displayName = "HTC Dream (White)",
+        subtitle = "T-Mobile G1 white frame with working hardware keys",
+        frameWidth = 400f,
+        frameHeight = 814f,
+        screenRect = SkinRect(left = 38f, top = 84f, right = 358f, bottom = 564f),
+        buttons = listOf(
+            SkinButton(
+                id = "call",
+                label = "Call",
+                action = SkinButtonAction.CALL,
+                rect = SkinRect(35f, 697f, 81f, 744f),
+                isCircular = true
+            ),
+            SkinButton(
+                id = "home",
+                label = "Home",
+                action = SkinButtonAction.HOME,
+                rect = SkinRect(102f, 698f, 148f, 745f),
+                isCircular = true
+            ),
+            SkinButton(
+                id = "menu",
+                label = "Menu",
+                action = SkinButtonAction.MENU,
+                rect = SkinRect(150f, 645f, 248f, 678f),
+                isCircular = false
+            ),
+            SkinButton(
+                id = "trackball",
+                label = "Trackball",
+                action = SkinButtonAction.TRACKBALL,
+                rect = SkinRect(175f, 699f, 221f, 746f),
+                isCircular = true
+            ),
+            SkinButton(
+                id = "back",
+                label = "Back",
+                action = SkinButtonAction.BACK,
+                rect = SkinRect(248f, 700f, 294f, 747f),
+                isCircular = true
+            ),
+            SkinButton(
+                id = "power_end",
+                label = "Lock / End",
+                action = SkinButtonAction.POWER_END,
+                rect = SkinRect(315f, 700f, 361f, 747f),
+                isCircular = true
+            )
+        ),
+        hasBuiltInNavKeys = true,
+        assetPath = "skins/htc_dream_white.png"
+    )
+
+    val all: List<DeviceSkinSpec> = listOf(NONE, HTC_DREAM_BLACK, HTC_DREAM_WHITE)
 
     fun findById(id: String?): DeviceSkinSpec {
         // Migrate legacy v1.0.8 procedural skin ID seamlessly to the Black HTC Dream photo skin.
