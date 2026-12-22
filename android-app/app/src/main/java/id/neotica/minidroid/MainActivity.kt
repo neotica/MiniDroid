@@ -97,6 +97,12 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private val screenStateListener: (Boolean) -> Unit = { screenOn ->
+        runOnUiThread {
+            emulatorView.isScreenOff = !screenOn
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         applyPortraitLock(QemudServer.isPortraitLocked(this))
@@ -335,6 +341,7 @@ class MainActivity : AppCompatActivity() {
         ensureNotificationPermission()
 
         EmulatorService.addStateListener(stateListener)
+        EmulatorService.addScreenStateListener(screenStateListener)
         if (!EmulatorService.isRunning) {
             EmulatorService.startVm(this)
         } else {
@@ -387,6 +394,7 @@ class MainActivity : AppCompatActivity() {
         releaseHeldDpadKeys()
         adbPollerRunning = false
         EmulatorService.removeStateListener(stateListener)
+        EmulatorService.removeScreenStateListener(screenStateListener)
         disconnectVnc()
         super.onDestroy()
     }

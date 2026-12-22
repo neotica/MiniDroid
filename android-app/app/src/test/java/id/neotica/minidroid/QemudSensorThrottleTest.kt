@@ -40,4 +40,16 @@ class QemudSensorThrottleTest {
             QemudServer.effectiveSensorPeriodMs(5000L, QemudServer.BIT_ACCEL, lockPortrait = false)
         )
     }
+
+    @Test
+    fun parseHwControlScreenStateHandlesLegacyAndBacklightMessages() {
+        assertEquals(false, QemudServer.parseHwControlScreenState("power:screen_state:standby"))
+        assertEquals(false, QemudServer.parseHwControlScreenState("power:screen_state:off"))
+        assertEquals(true, QemudServer.parseHwControlScreenState("power:screen_state:wake"))
+        assertEquals(true, QemudServer.parseHwControlScreenState("power:screen_state:on"))
+        assertEquals(false, QemudServer.parseHwControlScreenState("power:light:brightness:lcd_backlight:0"))
+        assertEquals(true, QemudServer.parseHwControlScreenState("power:light:brightness:lcd_backlight:180"))
+        assertEquals(null, QemudServer.parseHwControlScreenState("vibrator:50"))
+        assertEquals(null, QemudServer.parseHwControlScreenState("power:light:brightness:button_backlight:0"))
+    }
 }

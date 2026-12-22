@@ -59,6 +59,27 @@ class QemudServer(
             return requestedDelayMs.coerceIn(minPeriod, MAX_SENSOR_PERIOD_MS)
         }
 
+        /**
+         * Parses a QEMUD "hw-control" message and returns the new guest LCD display state
+         * (true = screen on, false = screen off), or null if unrelated (e.g. vibrator/LEDs).
+         */
+        internal fun parseHwControlScreenState(msg: String): Boolean? {
+            if (msg.startsWith("power:screen_state:")) {
+                val state = msg.substring("power:screen_state:".length).trim().lowercase(Locale.US)
+                return when (state) {
+                    "wake", "on" -> true
+                    "standby", "off", "mem", "sleep" -> false
+                    else -> null
+                }
+            }
+            if (msg.startsWith("power:light:brightness:lcd_backlight:")) {
+                val value = msg.substring("power:light:brightness:lcd_backlight:".length).trim().toIntOrNull()
+                    ?: return null
+                return value > 0
+            }
+            return null
+        }
+
         @Volatile
         private var activeInstance: QemudServer? = null
 
@@ -534,8 +555,10 @@ class QemudServer(
                                 }
                             }
                             "hw-control" -> {
-                                handleFramedMessages(ch, payload) { _ ->
-                                    // Accept LCD backlight / LED / vibrator control queries silently
+                                handleFramedMessages(ch, payload) { msg ->
+                                    parseHwControlScreenState(msg)?.let { screenOn ->
+                                        EmulatorService.updateScreenOn(screenOn)
+                                    }
                                 }
                             }
                             "gps" -> {

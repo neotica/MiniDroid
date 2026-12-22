@@ -30,6 +30,13 @@ class EmulatorView @JvmOverloads constructor(
 ) : View(context, attrs) {
 
     var vncClient: VncClient? = null
+    var isScreenOff: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
+        }
     var deviceSkin: DeviceSkinSpec = DeviceSkins.NONE
         set(value) {
             if (field.id != value.id) {
@@ -174,11 +181,19 @@ class EmulatorView @JvmOverloads constructor(
                 recClipPath.addOval(recDstRect, Path.Direction.CW)
                 val save = canvas.save()
                 canvas.clipPath(recClipPath)
-                canvas.drawBitmap(bitmap, srcRect, recDstRect, recPaint)
+                if (isScreenOff) {
+                    canvas.drawRect(recDstRect, screenBgPaint)
+                } else {
+                    canvas.drawBitmap(bitmap, srcRect, recDstRect, recPaint)
+                }
                 canvas.restoreToCount(save)
                 canvas.drawOval(recDstRect, watchBezelPaint)
             } else {
-                canvas.drawBitmap(bitmap, srcRect, recDstRect, recPaint)
+                if (isScreenOff) {
+                    canvas.drawRect(recDstRect, screenBgPaint)
+                } else {
+                    canvas.drawBitmap(bitmap, srcRect, recDstRect, recPaint)
+                }
             }
         }
     }
@@ -257,7 +272,7 @@ class EmulatorView @JvmOverloads constructor(
             val cur = skinBitmap
             if (cur == null || skinBitmapId != activeSkin.id || cur.width != targetW || cur.height != targetH) {
                 recycleSkinBitmap()
-                skinBitmap = DeviceSkinRenderer.renderFrameBitmap(activeSkin, targetW, targetH)
+                skinBitmap = DeviceSkinRenderer.renderFrameBitmap(context, activeSkin, targetW, targetH)
                 skinBitmapId = activeSkin.id
             }
             return
@@ -285,10 +300,12 @@ class EmulatorView @JvmOverloads constructor(
             if (dstRect.isEmpty) updateDstRect(width, height)
             val activeSkin = deviceSkin
             if (activeSkin.isFrame && !GuestProfile.isCircular) {
-                // Fill display opening with black behind non-2:3 screens (e.g. 480x800 ICS)
+                // Fill display opening with black behind non-2:3 screens (or when screen is off)
                 val opening = DeviceSkins.mapSkinRectToView(activeSkin, frameSkinRect, activeSkin.screenRect)
                 canvas.drawRect(opening.left, opening.top, opening.right, opening.bottom, screenBgPaint)
-                canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
+                if (!isScreenOff) {
+                    canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
+                }
                 skinBitmap?.let { frameBmp ->
                     canvas.drawBitmap(frameBmp, null, frameRect, paint)
                 }
@@ -298,11 +315,19 @@ class EmulatorView @JvmOverloads constructor(
             } else if (GuestProfile.isCircular) {
                 val save = canvas.save()
                 canvas.clipPath(circularClipPath)
-                canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
+                if (isScreenOff) {
+                    canvas.drawRect(dstRect, screenBgPaint)
+                } else {
+                    canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
+                }
                 canvas.restoreToCount(save)
                 canvas.drawOval(dstRect, watchBezelPaint)
             } else {
-                canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
+                if (isScreenOff) {
+                    canvas.drawRect(dstRect, screenBgPaint)
+                } else {
+                    canvas.drawBitmap(bitmap, srcRect, dstRect, paint)
+                }
                 canvas.drawRect(dstRect, borderPaint)
             }
         }
@@ -377,6 +402,7 @@ class EmulatorView @JvmOverloads constructor(
                         invalidate()
                         if (!isCancel && !firedLong) {
                             when (btn.action) {
+                                SkinButtonAction.CALL -> client.tapKey(0xFFC0) // F3 -> CALL
                                 SkinButtonAction.HOME -> client.tapKey(0xFF50)
                                 SkinButtonAction.MENU -> client.tapKey(0xFFBE)
                                 SkinButtonAction.BACK -> client.tapKey(0xFF1B)

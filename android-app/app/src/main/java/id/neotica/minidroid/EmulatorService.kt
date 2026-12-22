@@ -57,7 +57,12 @@ class EmulatorService : Service() {
         var lastError: String? = null
             private set
 
+        @Volatile
+        var isScreenOn: Boolean = true
+            private set
+
         private val listeners = mutableSetOf<(String, Boolean) -> Unit>()
+        private val screenStateListeners = mutableSetOf<(Boolean) -> Unit>()
 
         fun addStateListener(listener: (String, Boolean) -> Unit) {
             synchronized(listeners) {
@@ -72,14 +77,36 @@ class EmulatorService : Service() {
             }
         }
 
+        fun addScreenStateListener(listener: (Boolean) -> Unit) {
+            synchronized(screenStateListeners) {
+                screenStateListeners.add(listener)
+            }
+            listener(isScreenOn)
+        }
+
+        fun removeScreenStateListener(listener: (Boolean) -> Unit) {
+            synchronized(screenStateListeners) {
+                screenStateListeners.remove(listener)
+            }
+        }
+
+        fun updateScreenOn(on: Boolean) {
+            if (isScreenOn == on) return
+            isScreenOn = on
+            val copy = synchronized(screenStateListeners) { screenStateListeners.toList() }
+            copy.forEach { it(on) }
+        }
+
         private fun updateState(state: String, running: Boolean, error: String? = null) {
             val wasRunning = isRunning
             currentState = state
             isRunning = running
             if (running && !wasRunning) {
                 vmStartTimeMs = System.currentTimeMillis()
+                updateScreenOn(true)
             } else if (!running) {
                 vmStartTimeMs = 0L
+                updateScreenOn(true)
             }
             if (error != null) lastError = error
             val copy = synchronized(listeners) { listeners.toList() }

@@ -9,55 +9,60 @@ import org.junit.Test
 class DeviceSkinTest {
 
     @Test
-    fun findByIdFallsBackToNone() {
+    fun findByIdFallsBackToNoneAndMigratesLegacyId() {
         assertEquals(DeviceSkins.NONE, DeviceSkins.findById(null))
         assertEquals(DeviceSkins.NONE, DeviceSkins.findById("unknown_skin"))
-        assertEquals(DeviceSkins.HTC_G1, DeviceSkins.findById("htc_g1"))
+        assertEquals(DeviceSkins.HTC_DREAM_BLACK, DeviceSkins.findById("htc_dream_black"))
+        assertEquals(DeviceSkins.HTC_DREAM_BLACK, DeviceSkins.findById("htc_g1"))
     }
 
     @Test
-    fun compatibilityFiltersPortraitPhonesOnlyForHtcG1() {
+    fun compatibilityFiltersPortraitPhonesOnlyForHtcDream() {
         assertTrue(DeviceSkins.isCompatibleWithGuest(DeviceSkins.NONE, 320, 320, isCircular = true))
-        assertTrue(DeviceSkins.isCompatibleWithGuest(DeviceSkins.HTC_G1, 320, 480, isCircular = false))
-        assertTrue(DeviceSkins.isCompatibleWithGuest(DeviceSkins.HTC_G1, 480, 800, isCircular = false))
-        assertFalse(DeviceSkins.isCompatibleWithGuest(DeviceSkins.HTC_G1, 1024, 600, isCircular = false))
-        assertFalse(DeviceSkins.isCompatibleWithGuest(DeviceSkins.HTC_G1, 320, 240, isCircular = false))
-        assertFalse(DeviceSkins.isCompatibleWithGuest(DeviceSkins.HTC_G1, 320, 320, isCircular = true))
+        assertTrue(DeviceSkins.isCompatibleWithGuest(DeviceSkins.HTC_DREAM_BLACK, 320, 480, isCircular = false))
+        assertTrue(DeviceSkins.isCompatibleWithGuest(DeviceSkins.HTC_DREAM_BLACK, 480, 800, isCircular = false))
+        assertFalse(DeviceSkins.isCompatibleWithGuest(DeviceSkins.HTC_DREAM_BLACK, 1024, 600, isCircular = false))
+        assertFalse(DeviceSkins.isCompatibleWithGuest(DeviceSkins.HTC_DREAM_BLACK, 320, 240, isCircular = false))
+        assertFalse(DeviceSkins.isCompatibleWithGuest(DeviceSkins.HTC_DREAM_BLACK, 320, 320, isCircular = true))
     }
 
     @Test
-    fun htcG1GeometryAndNonOverlappingButtons() {
-        val g1 = DeviceSkins.HTC_G1
-        assertEquals(320f, g1.screenRect.width, 0.01f)
-        assertEquals(480f, g1.screenRect.height, 0.01f)
-        assertTrue(g1.screenRect.left > 0f && g1.screenRect.right < g1.frameWidth)
-        assertTrue(g1.screenRect.top > 0f && g1.screenRect.bottom < g1.frameHeight)
-        assertEquals(5, g1.buttons.size)
+    fun htcDreamGeometryAndNonOverlappingButtons() {
+        val dream = DeviceSkins.HTC_DREAM_BLACK
+        assertEquals("skins/htc_dream_black.png", dream.assetPath)
+        assertEquals(320f, dream.screenRect.width, 0.01f)
+        assertEquals(480f, dream.screenRect.height, 0.01f)
+        assertTrue(dream.screenRect.left > 0f && dream.screenRect.right < dream.frameWidth)
+        assertTrue(dream.screenRect.top > 0f && dream.screenRect.bottom < dream.frameHeight)
+        assertEquals(6, dream.buttons.size)
 
-        for (i in g1.buttons.indices) {
-            val a = g1.buttons[i].rect
-            assertTrue("Button ${g1.buttons[i].id} must lie below screen", a.top > g1.screenRect.bottom)
-            assertTrue("Button ${g1.buttons[i].id} must lie inside frame", a.left >= 0f && a.right <= g1.frameWidth && a.bottom <= g1.frameHeight)
-            for (j in i + 1 until g1.buttons.size) {
-                val b = g1.buttons[j].rect
+        for (i in dream.buttons.indices) {
+            val a = dream.buttons[i].rect
+            assertTrue("Button ${dream.buttons[i].id} must lie below screen", a.top > dream.screenRect.bottom)
+            assertTrue(
+                "Button ${dream.buttons[i].id} must lie inside frame",
+                a.left >= 0f && a.right <= dream.frameWidth && a.bottom <= dream.frameHeight
+            )
+            for (j in i + 1 until dream.buttons.size) {
+                val b = dream.buttons[j].rect
                 val overlaps = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top
-                assertFalse("Buttons ${g1.buttons[i].id} and ${g1.buttons[j].id} overlap", overlaps)
+                assertFalse("Buttons ${dream.buttons[i].id} and ${dream.buttons[j].id} overlap", overlaps)
             }
         }
     }
 
     @Test
     fun hitTestMapsEachChinButtonAndIgnoresScreen() {
-        val g1 = DeviceSkins.HTC_G1
-        val frameRect = DeviceSkins.computeFrameRect(1080f, 1920f, g1, pad = 16f)
+        val dream = DeviceSkins.HTC_DREAM_BLACK
+        val frameRect = DeviceSkins.computeFrameRect(1080f, 1920f, dream, pad = 16f)
         assertTrue(frameRect.width > 0f && frameRect.height > 0f)
 
-        val screenInView = DeviceSkins.mapSkinRectToView(g1, frameRect, g1.screenRect)
-        assertNull(DeviceSkins.hitTestButton(g1, frameRect, screenInView.centerX, screenInView.centerY))
+        val screenInView = DeviceSkins.mapSkinRectToView(dream, frameRect, dream.screenRect)
+        assertNull(DeviceSkins.hitTestButton(dream, frameRect, screenInView.centerX, screenInView.centerY))
 
-        for (btn in g1.buttons) {
-            val btnInView = DeviceSkins.mapSkinRectToView(g1, frameRect, btn.rect)
-            val hit = DeviceSkins.hitTestButton(g1, frameRect, btnInView.centerX, btnInView.centerY)
+        for (btn in dream.buttons) {
+            val btnInView = DeviceSkins.mapSkinRectToView(dream, frameRect, btn.rect)
+            val hit = DeviceSkins.hitTestButton(dream, frameRect, btnInView.centerX, btnInView.centerY)
             assertEquals("Expected hit on ${btn.id}", btn.id, hit?.id)
         }
     }

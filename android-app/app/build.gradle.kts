@@ -303,7 +303,7 @@ android {
             buildConfigField("int", "GUEST_RAM_MB", "128")
             buildConfigField("int", "GUEST_WIDTH", "320")
             buildConfigField("int", "GUEST_HEIGHT", "480")
-            buildConfigField("int", "GUEST_ROM_VERSION", "6")
+            buildConfigField("int", "GUEST_ROM_VERSION", "7")
             buildConfigField("int", "GUEST_PORT_OFFSET", "110")
             buildConfigField(
                 "String",
