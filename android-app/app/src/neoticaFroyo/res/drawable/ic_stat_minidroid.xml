@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- NeoticaOS 2.2 status bar silhouette (official emblem) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M30.46,16.53 L26.47,21.31 L33.41,60.10 L29.19,74.17 A53.26,53.26 0 0,0 77.63,73.62 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M27.90,78.45 A64.62,64.62 0 0,0 80.97,77.65 L85.73,83.41 A54.14,54.14 0 0,1 26.46,83.27 Z" />
+</vector>

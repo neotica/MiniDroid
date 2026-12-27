@@ -17,6 +17,7 @@
         <package android:name="id.neotica.minidroid.wear" />
         <package android:name="id.neotica.minidroid.wear71" />
         <package android:name="id.neotica.minidroid.neotica.donut" />
+        <package android:name="id.neotica.minidroid.neotica.froyo" />
     </queries>
 
     <application

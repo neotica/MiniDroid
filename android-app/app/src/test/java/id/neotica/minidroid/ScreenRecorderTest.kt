@@ -47,6 +47,7 @@ class ScreenRecorderTest {
         assertEquals("00:00", ScreenRecorder.formatElapsed(-100L))
 
         assertEquals("NeoticaOS_1.6_20261215_100000.mp4", ScreenRecorder.buildFileName("neoticaDonut", "20261215_100000"))
+        assertEquals("NeoticaOS_2.2_20261215_100000.mp4", ScreenRecorder.buildFileName("neoticaFroyo", "20261215_100000"))
         assertEquals("MiniWear_20261215_100000.mp4", ScreenRecorder.buildFileName("wear", "20261215_100000"))
         assertEquals("MiniWear71_20261215_100000.mp4", ScreenRecorder.buildFileName("wear71", "20261215_100000"))
         assertEquals("MiniDroid_donut_20261215_100000.mp4", ScreenRecorder.buildFileName("donut", "20261215_100000"))

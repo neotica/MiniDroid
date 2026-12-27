@@ -52,7 +52,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [ sooner, base, cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics, wear, wear71, neoticaDonut ]
+        flavor: [ sooner, base, cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics, wear, wear71, neoticaDonut, neoticaFroyo ]
 
     steps:
       - name: Checkout repository
@@ -164,7 +164,7 @@ jobs:
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.flavor == 'neoticaDonut' && 'NeoticaOS-1.6-arm64-v8a' || matrix.flavor == 'wear' && 'MiniWear-arm64-v8a' || matrix.flavor == 'wear71' && 'MiniWear-7.1-arm64-v8a' || matrix.flavor == 'base' && 'MiniDroid-1.0-arm64-v8a' || format('MiniDroid-{0}-arm64-v8a', matrix.flavor) }}
+          name: ${{ matrix.flavor == 'neoticaDonut' && 'NeoticaOS-1.6-arm64-v8a' || matrix.flavor == 'neoticaFroyo' && 'NeoticaOS-2.2-arm64-v8a' || matrix.flavor == 'wear' && 'MiniWear-arm64-v8a' || matrix.flavor == 'wear71' && 'MiniWear-7.1-arm64-v8a' || matrix.flavor == 'base' && 'MiniDroid-1.0-arm64-v8a' || format('MiniDroid-{0}-arm64-v8a', matrix.flavor) }}
           path: android-app/app/build/outputs/apk/${{ matrix.flavor }}/debug/app-${{ matrix.flavor }}-debug.apk
           retention-days: 14
 

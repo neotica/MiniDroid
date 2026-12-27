@@ -313,7 +313,7 @@ class HubActivity : AppCompatActivity() {
         }
 
         // Left app icon (actual installed launcher icon if installed, otherwise bundled emblem or colored emoji badge)
-        val fallbackDrawableRes = if (spec.id == "neoticaDonut") R.drawable.ic_neoticaos_emblem else 0
+        val fallbackDrawableRes = if (spec.category == DeviceCategory.NEOTICA_OS) R.drawable.ic_neoticaos_emblem else 0
         val appDrawable = if (isInstalled) {
             try {
                 packageManager.getApplicationIcon(spec.packageName)

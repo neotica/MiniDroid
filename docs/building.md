@@ -104,9 +104,9 @@ cd .. && ./scripts/run-mac.sh
 
 ## 5. GitHub Actions CI/CD & Persistent Release Signing
 
-- **`.github/workflows/ci.yml`** runs on pushes/PRs to `main`, executes the JUnit unit test suite, and builds all 12 flavor APKs (11 classic SDK flavors + `neoticaDonut` from [`neotica-systems/NeoticaOS`](https://github.com/neotica-systems/NeoticaOS)) + Hub as workflow artifacts (caching `libqemu.so` across runs).
-- **`.github/workflows/release.yml`** runs on pushing any tag matching `v*`, runs the unit tests, builds signed **Release** APKs for all 12 flavors (including `NeoticaOS-1.6-<tag>-arm64-v8a.apk`) + MiniDroid Hub, and publishes them with `SHA256SUMS.txt` to GitHub Releases.
-- **`.github/workflows/neotica-firmware-donut.yml`** is an optional manual workflow (`workflow_dispatch`) for testing or building a standalone `NeoticaOS 1.6` APK against a specific [`neotica-systems/NeoticaOS`](https://github.com/neotica-systems/NeoticaOS) release tag independently of a full MiniDroid release.
+- **`.github/workflows/ci.yml`** runs on pushes/PRs to `main`, executes the JUnit unit test suite, and builds all 13 flavor APKs (11 classic SDK flavors + `neoticaDonut` & `neoticaFroyo` from [`neotica-systems/NeoticaOS`](https://github.com/neotica-systems/NeoticaOS)) + Hub as workflow artifacts (caching `libqemu.so` across runs).
+- **`.github/workflows/release.yml`** runs on pushing any tag matching `v*`, runs the unit tests, builds signed **Release** APKs for all 13 flavors (including `NeoticaOS-1.6-<tag>-arm64-v8a.apk` and `NeoticaOS-2.2-<tag>-arm64-v8a.apk`) + MiniDroid Hub, and publishes them with `SHA256SUMS.txt` to GitHub Releases.
+- **`.github/workflows/neotica-firmware-donut.yml`** and **`.github/workflows/neotica-firmware-froyo.yml`** are optional manual workflows (`workflow_dispatch`) for testing or building standalone `NeoticaOS 1.6` or `NeoticaOS 2.2` APKs against a specific [`neotica-systems/NeoticaOS`](https://github.com/neotica-systems/NeoticaOS) release tag independently of a full MiniDroid release.
 
 To keep the APK signing certificate identical across CI runs (so updates install cleanly over previous versions without *"App not installed"*), generate a keystore once:
 ```bash

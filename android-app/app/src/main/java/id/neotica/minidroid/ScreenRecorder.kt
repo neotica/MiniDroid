@@ -85,6 +85,7 @@ class ScreenRecorder(
                 "wear" -> "MiniWear_$timestamp.mp4"
                 "wear71" -> "MiniWear71_$timestamp.mp4"
                 "neoticaDonut" -> "NeoticaOS_1.6_$timestamp.mp4"
+                "neoticaFroyo" -> "NeoticaOS_2.2_$timestamp.mp4"
                 else -> "MiniDroid_${flavorName}_$timestamp.mp4"
             }
         }

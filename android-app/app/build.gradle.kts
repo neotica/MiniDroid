@@ -311,6 +311,29 @@ android {
                 "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
             )
         }
+
+        create("neoticaFroyo") {
+            dimension = "guest"
+            applicationIdSuffix = ".neotica.froyo"
+            manifestPlaceholders["appLabel"] = "NeoticaOS 2.2"
+            buildConfigField("String", "GUEST_APP_TITLE", "\"NeoticaOS 2.2\"")
+            buildConfigField("String", "GUEST_OS_NAME", "\"NeoticaOS 2.2\"")
+            buildConfigField("String", "GUEST_CODENAME", "\"Neotica Froyo\"")
+            buildConfigField("String", "GUEST_EMOJI", "\"\u2728\"")
+            buildConfigField("String", "GUEST_ACCENT_COLOR", "\"#5A65B8\"")
+            buildConfigField("int", "GUEST_API_LEVEL", "8")
+            buildConfigField("String", "GUEST_CPU", "\"arm926\"")
+            buildConfigField("int", "GUEST_RAM_MB", "256")
+            buildConfigField("int", "GUEST_WIDTH", "320")
+            buildConfigField("int", "GUEST_HEIGHT", "480")
+            buildConfigField("int", "GUEST_ROM_VERSION", "1")
+            buildConfigField("int", "GUEST_PORT_OFFSET", "120")
+            buildConfigField(
+                "String",
+                "GUEST_KERNEL_APPEND",
+                "\"qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1\""
+            )
+        }
     }
 
     val keystorePath = System.getenv("MINIDROID_KEYSTORE_PATH")

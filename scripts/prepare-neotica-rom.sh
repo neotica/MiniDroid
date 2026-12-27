@@ -8,10 +8,11 @@ set -euo pipefail
 #
 # Usage:
 #   ./scripts/prepare-neotica-rom.sh neoticaDonut
+#   ./scripts/prepare-neotica-rom.sh neoticaFroyo
 #
 # Environment variables (all optional):
 #   NEOTICAOS_REPO     GitHub repo hosting firmware releases (default: neotica-systems/NeoticaOS)
-#   NEOTICAOS_TAG      Release tag or "latest" (default: latest)
+#   NEOTICAOS_TAG      Release tag or "latest" (default: latest; resolves newest release for flavor)
 #   NEOTICAOS_TARBALL  Optional path to a local firmware .tar.gz (skips GitHub download)
 #   GITHUB_TOKEN       Optional GitHub token to avoid API rate limits
 
@@ -28,8 +29,13 @@ case "$FLAVOR" in
         IMAGE_FORMAT="yaffs2"
         CHECK_ALIGNMENT=1
         ;;
+    neoticaFroyo)
+        ASSET_FILTER="2.2-froyo-firmware"
+        IMAGE_FORMAT="yaffs2"
+        CHECK_ALIGNMENT=1
+        ;;
     *)
-        echo "Unsupported NeoticaOS flavor: $FLAVOR (supported: neoticaDonut)" >&2
+        echo "Unsupported NeoticaOS flavor: $FLAVOR (supported: neoticaDonut, neoticaFroyo)" >&2
         exit 1
         ;;
 esac
@@ -54,7 +60,7 @@ if [ -n "${NEOTICAOS_TARBALL:-}" ]; then
 else
     echo "=== Resolving $FLAVOR firmware from $NEOTICAOS_REPO ($NEOTICAOS_TAG) ==="
     if [ "$NEOTICAOS_TAG" = "latest" ]; then
-        API_URL="https://api.github.com/repos/$NEOTICAOS_REPO/releases/latest"
+        API_URL="https://api.github.com/repos/$NEOTICAOS_REPO/releases?per_page=30"
     else
         API_URL="https://api.github.com/repos/$NEOTICAOS_REPO/releases/tags/$NEOTICAOS_TAG"
     fi
@@ -62,7 +68,7 @@ else
     if ! RELEASE_JSON="$(curl -fsSL "${AUTH_HEADER[@]}" -H "Accept: application/vnd.github+json" "$API_URL" 2>/dev/null)"; then
         if command -v gh >/dev/null 2>&1; then
             if [ "$NEOTICAOS_TAG" = "latest" ]; then
-                RELEASE_JSON="$(gh api "repos/$NEOTICAOS_REPO/releases/latest")"
+                RELEASE_JSON="$(gh api "repos/$NEOTICAOS_REPO/releases?per_page=30")"
             else
                 RELEASE_JSON="$(gh api "repos/$NEOTICAOS_REPO/releases/tags/$NEOTICAOS_TAG")"
             fi
@@ -75,15 +81,29 @@ else
     META_OUT="$(printf '%s' "$RELEASE_JSON" | python3 -c '
 import json, sys
 needle = sys.argv[1]
-rel = json.load(sys.stdin)
+data = json.load(sys.stdin)
+releases = data if isinstance(data, list) else [data]
+
+def find_match(rels):
+    for rel in rels:
+        if rel.get("draft"):
+            continue
+        assets = rel.get("assets", [])
+        tars = [a for a in assets if needle in a.get("name", "") and a.get("name", "").endswith(".tar.gz")]
+        if tars:
+            return rel, tars[0]
+    return None, None
+
+rel, tar = find_match([r for r in releases if not r.get("prerelease")])
+if rel is None:
+    rel, tar = find_match(releases)
+if rel is None:
+    tags = [r.get("tag_name", "") for r in releases[:10]]
+    sys.stderr.write(f"ERROR: No firmware .tar.gz matching {needle!r} found in releases {tags}\n")
+    sys.exit(1)
+
 tag = rel.get("tag_name", "")
 assets = rel.get("assets", [])
-tars = [a for a in assets if needle in a.get("name", "") and a.get("name", "").endswith(".tar.gz")]
-if not tars:
-    names = [a.get("name", "") for a in assets]
-    sys.stderr.write(f"ERROR: No firmware .tar.gz matching {needle!r} in release {tag!r}. Assets: {names}\n")
-    sys.exit(1)
-tar = tars[0]
 sums = [a for a in assets if a.get("name", "") == "SHA256SUMS.txt"]
 sum_url = sums[0]["browser_download_url"] if sums else ""
 print(tag)

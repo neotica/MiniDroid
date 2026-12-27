@@ -7,9 +7,9 @@ import org.junit.Test
 class MiniDroidCatalogTest {
 
     @Test
-    fun catalogHasAll12UniqueNonCollidingFlavors() {
+    fun catalogHasAll13UniqueNonCollidingFlavors() {
         val all = MiniDroidCatalog.all
-        assertEquals(12, all.size)
+        assertEquals(13, all.size)
 
         assertEquals("Flavor IDs must be unique", all.size, all.map { it.id }.toSet().size)
         assertEquals("Package names must be unique", all.size, all.map { it.packageName }.toSet().size)
@@ -59,7 +59,8 @@ class MiniDroidCatalogTest {
             "ics" to "MiniDroid-ics-$sampleTag-arm64-v8a.apk",
             "wear" to "MiniWear-$sampleTag-arm64-v8a.apk",
             "wear71" to "MiniWear-7.1-$sampleTag-arm64-v8a.apk",
-            "neoticaDonut" to "NeoticaOS-1.6-$sampleTag-arm64-v8a.apk"
+            "neoticaDonut" to "NeoticaOS-1.6-$sampleTag-arm64-v8a.apk",
+            "neoticaFroyo" to "NeoticaOS-2.2-$sampleTag-arm64-v8a.apk"
         )
 
         for ((id, assetName) in expectedAssets) {

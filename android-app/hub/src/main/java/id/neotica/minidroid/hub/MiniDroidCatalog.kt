@@ -210,6 +210,20 @@ object MiniDroidCatalog {
             category = DeviceCategory.NEOTICA_OS,
             releaseApkPrefix = "NeoticaOS-1.6-",
             portOffset = 110
+        ),
+        FlavorSpec(
+            id = "neoticaFroyo",
+            title = "NeoticaOS 2.2",
+            osName = "NeoticaOS 2.2",
+            codename = "Neotica Froyo",
+            apiLevel = 8,
+            emoji = "\u2728",
+            accentColorHex = "#5A65B8",
+            packageName = "id.neotica.minidroid.neotica.froyo",
+            displaySummary = "320\u00D7480 \u2022 ARMv5 \u2022 256 MB \u2022 Custom AOSP",
+            category = DeviceCategory.NEOTICA_OS,
+            releaseApkPrefix = "NeoticaOS-2.2-",
+            portOffset = 120
         )
     )
 

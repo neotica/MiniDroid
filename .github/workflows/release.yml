@@ -53,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        flavor: [ sooner, base, cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics, wear, wear71, neoticaDonut ]
+        flavor: [ sooner, base, cupcake, donut, eclair, froyo, gingerbread, honeycomb, ics, wear, wear71, neoticaDonut, neoticaFroyo ]
 
     steps:
       - name: Checkout repository
@@ -171,6 +171,7 @@ jobs:
             wear)         OUT="dist/MiniWear-${TAG}-arm64-v8a.apk" ;;
             wear71)       OUT="dist/MiniWear-7.1-${TAG}-arm64-v8a.apk" ;;
             neoticaDonut) OUT="dist/NeoticaOS-1.6-${TAG}-arm64-v8a.apk" ;;
+            neoticaFroyo) OUT="dist/NeoticaOS-2.2-${TAG}-arm64-v8a.apk" ;;
             *)            OUT="dist/MiniDroid-${{ matrix.flavor }}-${TAG}-arm64-v8a.apk" ;;
           esac
           cp "$SRC" "$OUT"

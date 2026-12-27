@@ -32,14 +32,15 @@ Each Android version builds as its own standalone APK with a separate package ID
 | **MiniWear** | Android Wear 4.4W.2 (KitKat Wear, API 20) | `id.neotica.minidroid.wear` | ARMv7 (`cortex-a8`) / 512 MB | 320×320 (Round, 240 dpi) | Snapdragon 888 / 8 Gen 1 / Dimensity 9000+, 8 GB RAM |
 | **MiniWear 7.1** | Wear OS 7.1 / Android Wear 2.0 (Nougat Wear, API 25) | `id.neotica.minidroid.wear71` | ARMv7 (`cortex-a8`) / 512 MB | 320×320 (Round, 240 dpi) | Snapdragon 8 Gen 2+ / Dimensity 9200+, 8 GB+ RAM |
 | **NeoticaOS 1.6** | [NeoticaOS](https://github.com/neotica-systems/NeoticaOS) 1.6 (Custom AOSP Donut, API 4) | `id.neotica.minidroid.neotica.donut` | ARMv5 / 128 MB | 320×480 | Snapdragon 680 / Helio G85+, 4 GB RAM |
+| **NeoticaOS 2.2** | [NeoticaOS](https://github.com/neotica-systems/NeoticaOS) 2.2 (Custom AOSP Froyo, API 8) | `id.neotica.minidroid.neotica.froyo` | ARMv5 / 256 MB | 320×480 | Snapdragon 778G / 865 / Dimensity 8050+, 6 GB RAM |
 
 **Host baseline & performance note:** All flavors require **Android 9+ (`arm64-v8a`, 64-bit)** and ~**1–2 GB free storage** per installed flavor (APK + extracted ROM + 512 MB `/data` + optional virtual SD card). Because MiniDroid runs a full single-core ARM VM via QEMU TCG software emulation without GPU passthrough, **single-core CPU performance** matters much more than core count — budget phones can still boot early flavors, while Froyo/Gingerbread (Dalvik JIT) and Honeycomb/ICS/MiniWear (higher resolution, ARMv7, software-rendered UI) perform best on upper mid-range or flagship prime cores.
 
-> **MiniDroid Hub** (`id.neotica.minidroid.hub`) is a lightweight companion launcher that lists all 12 MiniDroid, MiniWear & NeoticaOS flavors, shows each installed flavor's version and update status against the latest release, highlights actively running VMs in real time, and launches any installed flavor in one tap.
+> **MiniDroid Hub** (`id.neotica.minidroid.hub`) is a lightweight companion launcher that lists all 13 MiniDroid, MiniWear & NeoticaOS flavors, shows each installed flavor's version and update status against the latest release, highlights actively running VMs in real time, and launches any installed flavor in one tap.
 
 ## Features
 
-- **12 Side-by-Side Flavors (2007–2017 + NeoticaOS):** Run everything from pre-release Android M3 *Sooner* and Android 1.0 up through Honeycomb tablets, Ice Cream Sandwich, round Android Wear / Wear OS watches, and custom-built **[NeoticaOS](https://github.com/neotica-systems/NeoticaOS)** simultaneously.
+- **13 Side-by-Side Flavors (2007–2017 + NeoticaOS):** Run everything from pre-release Android M3 *Sooner* and Android 1.0 up through Honeycomb tablets, Ice Cream Sandwich, round Android Wear / Wear OS watches, and custom-built **[NeoticaOS](https://github.com/neotica-systems/NeoticaOS)** (1.6 Donut & 2.2 Froyo) simultaneously.
 - **MiniDroid Hub Launcher:** One home screen for your entire retro fleet with live **Running** indicators, per-flavor version checks, and direct release download links.
 - **Built-in [HoloMarket](https://github.com/neotica/HoloMarket):** Pre-installed in `/system/app` (Android 1.5–4.0) and pinned on the Home screen next to Browser.
 - **Full Hardware Emulation:** Live **3G internet** over your phone's Wi-Fi/Mobile Data, **44.1 kHz audio**, and **accelerometer/orientation sensors** (with an in-app rotation lock toggle).

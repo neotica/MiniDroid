@@ -58,6 +58,7 @@ Each Gradle product flavor defines a unique `GUEST_PORT_OFFSET` so multiple flav
 | `wear` (MiniWear 4.4W) | `id.neotica.minidroid.wear` | `cortex-a8` | `70` | `5971` (`:71`) | `15625` | `15626` | `15628` | `18150` |
 | `wear71` (MiniWear 7.1) | `id.neotica.minidroid.wear71` | `cortex-a8` | `80` | `5981` (`:81`) | `15635` | `15636` | `15638` | `18160` |
 | `neoticaDonut` (NeoticaOS 1.6) | `id.neotica.minidroid.neotica.donut` | `arm926` | `110` | `6011` (`:111`) | `15665` | `15666` | `15668` | `18190` |
+| `neoticaFroyo` (NeoticaOS 2.2) | `id.neotica.minidroid.neotica.froyo` | `arm926` | `120` | `6021` (`:121`) | `15675` | `15676` | `15678` | `18200` |
 
 ## 5. ROM Customization (`scripts/inject-system-apk.py`)
 

@@ -1,0 +1,190 @@
+name: NeoticaOS 2.2 (APK)
+
+on:
+  workflow_dispatch:
+    inputs:
+      neoticaos_repo:
+        description: "Upstream NeoticaOS firmware repository (owner/repo)"
+        required: false
+        default: "neotica-systems/NeoticaOS"
+      neoticaos_tag:
+        description: "NeoticaOS Froyo release tag (default: latest)"
+        required: false
+        default: "latest"
+      publish_release:
+        description: "Publish NeoticaOS 2.2 APK as a GitHub Release on MiniDroid"
+        required: false
+        type: boolean
+        default: false
+      release_tag:
+        description: "GitHub Release tag (defaults to neotica-froyo-<neoticaos_tag>)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: neotica-firmware-froyo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-apk:
+    name: Build NeoticaOS 2.2 Release APK (arm64-v8a)
+    runs-on: ubuntu-latest
+    outputs:
+      neoticaos_repo: ${{ steps.fetch-rom.outputs.neoticaos_repo }}
+      neoticaos_tag: ${{ steps.fetch-rom.outputs.neoticaos_tag }}
+      release_tag: ${{ steps.stage.outputs.release_tag }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Cache prebuilt libqemu.so (arm64-v8a)
+        id: cache-qemu
+        uses: actions/cache@v4
+        with:
+          path: build-android/out/arm64-v8a/libqemu.so
+          key: libqemu-arm64-${{ hashFiles('goldfish/**', 'ref/termux-patches/**', 'scripts/build-android-*.sh', 'scripts/apply-goldfish.sh') }}
+
+      - name: Cache native dependency tarballs
+        if: steps.cache-qemu.outputs.cache-hit != 'true'
+        uses: actions/cache@v4
+        with:
+          path: |
+            deps-android/tarballs
+            qemu-11.1.3.tar.xz
+          key: qemu-tarballs-${{ hashFiles('scripts/fetch-android-deps.sh') }}
+
+      - name: Install native build tools (on QEMU cache miss)
+        if: steps.cache-qemu.outputs.cache-hit != 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            ninja-build pkg-config bison flex autoconf automake libtool \
+            python3-packaging python3-venv python3-pip xz-utils
+          python3 -m pip install --user --break-system-packages 'meson>=1.5.0'
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+
+      - name: Build Android arm64-v8a QEMU (libqemu.so)
+        if: steps.cache-qemu.outputs.cache-hit != 'true'
+        run: |
+          ./scripts/fetch-android-deps.sh
+          ./scripts/build-android-deps.sh
+          ./scripts/build-android-qemu.sh
+
+      - name: Stage libqemu.so into jniLibs
+        run: |
+          mkdir -p android-app/app/src/main/jniLibs/arm64-v8a
+          cp build-android/out/arm64-v8a/libqemu.so android-app/app/src/main/jniLibs/arm64-v8a/libqemu.so
+          ls -lh android-app/app/src/main/jniLibs/arm64-v8a/libqemu.so
+
+      - name: Fetch prebuilt NeoticaOS 2.2 firmware release
+        id: fetch-rom
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NEOTICAOS_REPO: ${{ inputs.neoticaos_repo || 'neotica-systems/NeoticaOS' }}
+          NEOTICAOS_TAG: ${{ inputs.neoticaos_tag || 'latest' }}
+        run: |
+          ./scripts/prepare-neotica-rom.sh neoticaFroyo
+          source images/neoticaFroyo/release.env
+          echo "neoticaos_repo=${NEOTICAOS_REPO}" >> "$GITHUB_OUTPUT"
+          echo "neoticaos_tag=${NEOTICAOS_TAG}" >> "$GITHUB_OUTPUT"
+          echo "Staged NeoticaOS firmware ${NEOTICAOS_TAG} from ${NEOTICAOS_REPO}"
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+
+      - name: Accept Android SDK licenses
+        run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
+
+      - name: Decode persistent signing keystore (if configured)
+        env:
+          SIGNING_KEYSTORE_BASE64: ${{ secrets.SIGNING_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$SIGNING_KEYSTORE_BASE64" ]; then
+            printf '%s' "$SIGNING_KEYSTORE_BASE64" | tr -d '\r\n ' | base64 --decode > "$RUNNER_TEMP/minidroid.jks"
+            echo "MINIDROID_KEYSTORE_PATH=$RUNNER_TEMP/minidroid.jks" >> "$GITHUB_ENV"
+            echo "Persistent signing keystore enabled."
+          else
+            echo "No SIGNING_KEYSTORE_BASE64 secret configured; using default debug keystore."
+          fi
+
+      - name: Build NeoticaOS 2.2 Release APK (neoticaFroyo)
+        env:
+          MINIDROID_KEYSTORE_PASSWORD: ${{ secrets.SIGNING_KEYSTORE_PASSWORD }}
+          MINIDROID_KEY_ALIAS: ${{ secrets.SIGNING_KEY_ALIAS }}
+          MINIDROID_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
+        run: gradle -p android-app assembleNeoticaFroyoRelease --no-daemon
+
+      - name: Stage & verify NeoticaOS 2.2 Release APK
+        id: stage
+        run: |
+          OS_TAG="${{ steps.fetch-rom.outputs.neoticaos_tag }}"
+          if [[ "${GITHUB_REF}" == refs/tags/neotica-froyo-v* ]]; then
+            REL_TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${{ inputs.release_tag }}" ]; then
+            REL_TAG="${{ inputs.release_tag }}"
+          else
+            REL_TAG="neotica-froyo-${OS_TAG}"
+          fi
+          echo "release_tag=${REL_TAG}" >> "$GITHUB_OUTPUT"
+
+          SRC="android-app/app/build/outputs/apk/neoticaFroyo/release/app-neoticaFroyo-release.apk"
+          mkdir -p dist-apk
+          OUT="dist-apk/NeoticaOS-2.2-${OS_TAG}-arm64-v8a.apk"
+          cp "$SRC" "$OUT"
+          cp images/neoticaFroyo/extracted/build.prop dist-apk/build.prop
+          ls -lh "$OUT"
+          BUILD_TOOLS="$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -n 1)"
+          "$BUILD_TOOLS/aapt2" dump badging "$OUT" | grep -E "^package:|targetSdkVersion:|application-label:"
+          "$BUILD_TOOLS/apksigner" verify --print-certs "$OUT"
+          (cd dist-apk && sha256sum "$(basename "$OUT")" > SHA256SUMS.txt)
+
+      - name: Upload NeoticaOS 2.2 APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NeoticaOS-2.2-arm64-v8a
+          path: dist-apk/*
+          retention-days: 14
+
+  publish-release:
+    name: Publish NeoticaOS 2.2 APK Release
+    needs: [ build-apk ]
+    if: startsWith(github.ref, 'refs/tags/neotica-froyo-v') || inputs.publish_release == true
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Download NeoticaOS 2.2 APK artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: NeoticaOS-2.2-arm64-v8a
+          path: release-files
+
+      - name: Publish GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ needs.build-apk.outputs.release_tag }}
+          name: NeoticaOS 2.2 (${{ needs.build-apk.outputs.neoticaos_tag }})
+          make_latest: false
+          generate_release_notes: true
+          body: |
+            Standalone side-by-side MiniDroid APK bundling custom AOSP 2.2.3 (Froyo) firmware built by **${{ needs.build-apk.outputs.neoticaos_repo }}** (`${{ needs.build-apk.outputs.neoticaos_tag }}`).
+
+            - **Upstream Firmware Release:** https://github.com/${{ needs.build-apk.outputs.neoticaos_repo }}/releases/tag/${{ needs.build-apk.outputs.neoticaos_tag }}
+            - **Package ID:** `id.neotica.minidroid.neotica.froyo` (runs side-by-side with stock `MiniDroid 2.2` and `NeoticaOS 1.6`)
+          files: |
+            release-files/NeoticaOS-2.2-*.apk
+            release-files/build.prop
+            release-files/SHA256SUMS.txt
