@@ -96,9 +96,12 @@ if [ ! -f "$OUT/build.ninja" ]; then
     mkdir -p "$OUT"
     (
         cd "$OUT"
+        BREW_PREFIX="$(brew --prefix 2>/dev/null || echo /opt/homebrew)"
         "$SRC/configure" \
             --target-list=arm-softmmu \
             --without-default-features \
+            --extra-cflags="-I${BREW_PREFIX}/include" \
+            --extra-ldflags="-L${BREW_PREFIX}/lib" \
             --enable-tcg \
             --enable-pixman \
             --enable-vnc \
