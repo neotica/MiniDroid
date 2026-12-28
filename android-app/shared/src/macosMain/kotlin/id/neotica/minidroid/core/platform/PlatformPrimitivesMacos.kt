@@ -65,8 +65,8 @@ import platform.posix.fcntl
 import platform.posix.fsync
 import platform.posix.ftruncate
 import platform.posix.getsockopt
-import platform.posix.inet_pton
 import platform.posix.listen
+import platform.posix.memcpy
 import platform.posix.memset
 import platform.posix.open
 import platform.posix.poll
@@ -87,6 +87,19 @@ import kotlin.concurrent.Volatile
 
 private fun hostToNet16(port: Int): UShort =
     (((port and 0xFF) shl 8) or ((port ushr 8) and 0xFF)).toUShort()
+
+private fun parseIpv4Bytes(host: String): ByteArray? {
+    val ip = if (host == "localhost") "127.0.0.1" else host
+    val parts = ip.split('.')
+    if (parts.size != 4) return null
+    val out = ByteArray(4)
+    for (i in 0 until 4) {
+        val v = parts[i].toIntOrNull() ?: return null
+        if (v !in 0..255) return null
+        out[i] = v.toByte()
+    }
+    return out
+}
 
 actual class PlatformLock actual constructor() {
     private val delegate = NSRecursiveLock()
@@ -352,9 +365,10 @@ actual class PlatformSocket internal constructor(private val fd: Int) {
                     addr.sin_len = sizeOf<sockaddr_in>().toUByte()
                     addr.sin_family = AF_INET.convert()
                     addr.sin_port = hostToNet16(port)
-                    val ip = if (host == "localhost") "127.0.0.1" else host
-                    if (inet_pton(AF_INET, ip, addr.sin_addr.ptr) != 1) {
-                        throw PlatformIoException("Invalid IPv4 address: $host")
+                    val ipBytes = parseIpv4Bytes(host)
+                        ?: throw PlatformIoException("Invalid IPv4 address: $host")
+                    ipBytes.usePinned { pinned ->
+                        memcpy(addr.sin_addr.ptr, pinned.addressOf(0), 4.convert())
                     }
 
                     val origFlags = fcntl(fd, F_GETFL, 0)
@@ -445,7 +459,10 @@ actual class PlatformServerSocket internal constructor(private val fd: Int) {
                     addr.sin_len = sizeOf<sockaddr_in>().toUByte()
                     addr.sin_family = AF_INET.convert()
                     addr.sin_port = hostToNet16(port)
-                    inet_pton(AF_INET, "127.0.0.1", addr.sin_addr.ptr)
+                    val loopbackBytes = byteArrayOf(127, 0, 0, 1)
+                    loopbackBytes.usePinned { pinned ->
+                        memcpy(addr.sin_addr.ptr, pinned.addressOf(0), 4.convert())
+                    }
 
                     if (bind(fd, addr.ptr.reinterpret<sockaddr>(), sizeOf<sockaddr_in>().convert()) != 0) {
                         throw PlatformIoException("bind(127.0.0.1:$port) failed (errno=$errno)")

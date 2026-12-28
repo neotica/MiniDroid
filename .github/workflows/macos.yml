@@ -30,9 +30,9 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Cache Goldfish QEMU for macOS (arm64)
+      - name: Restore Goldfish QEMU cache (arm64)
         id: cache-qemu-macos
-        uses: actions/cache@v4
+        uses: actions/cache/restore@v4
         with:
           path: build-macos/out/arm64
           key: qemu-macos-arm64-${{ hashFiles('goldfish/**', 'scripts/apply-goldfish.sh', 'scripts/build-macos-qemu.sh') }}
@@ -44,6 +44,19 @@ jobs:
       - name: Build Goldfish QEMU for macOS (arm64)
         if: steps.cache-qemu-macos.outputs.cache-hit != 'true'
         run: ./scripts/build-macos-qemu.sh
+
+      - name: Save Goldfish QEMU cache (arm64)
+        if: steps.cache-qemu-macos.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: build-macos/out/arm64
+          key: ${{ steps.cache-qemu-macos.outputs.cache-primary-key }}
+
+      - name: Cache Kotlin/Native toolchain
+        uses: actions/cache@v4
+        with:
+          path: ~/.konan
+          key: konan-macos-arm64-${{ hashFiles('android-app/build.gradle.kts') }}
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4

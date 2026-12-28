@@ -99,10 +99,15 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 </plist>
 EOF
 
-# Ad-hoc codesign bundle (or Developer ID if APPLE_SIGN_IDENTITY is provided)
+# Ad-hoc codesign bundle inside-out (or Developer ID if APPLE_SIGN_IDENTITY is provided)
 SIGN_ID="${APPLE_SIGN_IDENTITY:--}"
 echo "=== Signing MiniDroid.app (identity: $SIGN_ID) ==="
-codesign --force --deep --sign "$SIGN_ID" "$APP_BUNDLE"
+for dylib in "$APP_BUNDLE/Contents/Frameworks/"*.dylib; do
+    [ -f "$dylib" ] && codesign --force --sign "$SIGN_ID" "$dylib"
+done
+codesign --force --sign "$SIGN_ID" "$APP_BUNDLE/Contents/MacOS/qemu-system-arm"
+codesign --force --sign "$SIGN_ID" "$APP_BUNDLE/Contents/MacOS/MiniDroid"
+codesign --force --sign "$SIGN_ID" "$APP_BUNDLE"
 codesign --verify --deep --strict "$APP_BUNDLE"
 
 # 4. Create distributable .dmg with Applications drag-install link
