@@ -306,8 +306,8 @@ final class EmulatorController: ObservableObject {
         }
         // Fallback for local `swift run` development inside repo checkout
         let devPaths = [
-            "build-macos/out/arm64/qemu-system-arm",
-            "../build-macos/out/arm64/qemu-system-arm",
+            "build-macos/out/arm64/MacOS/qemu-system-arm",
+            "../build-macos/out/arm64/MacOS/qemu-system-arm",
             "/opt/homebrew/bin/qemu-system-arm"
         ]
         for rel in devPaths {

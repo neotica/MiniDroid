@@ -20,7 +20,7 @@ if [ "$(uname -s)" != "Darwin" ]; then
     exit 1
 fi
 
-if [ ! -x "$QEMU_DIST/qemu-system-arm" ]; then
+if [ ! -x "$QEMU_DIST/MacOS/qemu-system-arm" ]; then
     echo "=== Building macOS Goldfish QEMU first ==="
     "$ROOT/scripts/build-macos-qemu.sh"
 fi
@@ -57,7 +57,7 @@ mkdir -p \
 cp "$BIN_PATH" "$APP_BUNDLE/Contents/MacOS/MiniDroid"
 chmod 755 "$APP_BUNDLE/Contents/MacOS/MiniDroid"
 
-cp "$QEMU_DIST/qemu-system-arm" "$APP_BUNDLE/Contents/MacOS/qemu-system-arm"
+cp "$QEMU_DIST/MacOS/qemu-system-arm" "$APP_BUNDLE/Contents/MacOS/qemu-system-arm"
 chmod 755 "$APP_BUNDLE/Contents/MacOS/qemu-system-arm"
 cp -R "$QEMU_DIST/Frameworks/." "$APP_BUNDLE/Contents/Frameworks/"
 cp -R "$QEMU_DIST/share/qemu/keymaps/." "$APP_BUNDLE/Contents/Resources/keymaps/" 2>/dev/null || true

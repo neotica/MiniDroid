@@ -21,7 +21,7 @@ if [ -d /opt/homebrew/bin ]; then
     export PATH="/opt/homebrew/bin:$PATH"
 fi
 
-mkdir -p "$BUILD_ROOT" "$DIST/Frameworks" "$DIST/share/qemu/keymaps"
+mkdir -p "$BUILD_ROOT" "$DIST/MacOS" "$DIST/Frameworks" "$DIST/share/qemu/keymaps"
 
 # 0. Fetch QEMU 11.1.3 tarball if missing
 if [ ! -f "$ROOT/qemu-11.1.3.tar.xz" ]; then
@@ -122,16 +122,16 @@ fi
 echo "=== Building qemu-system-arm ($ARCH) ==="
 ninja -C "$OUT" -j"$(sysctl -n hw.ncpu)" qemu-system-arm
 
-cp "$OUT/qemu-system-arm" "$DIST/qemu-system-arm"
-chmod 755 "$DIST/qemu-system-arm"
-strip -x "$DIST/qemu-system-arm" || true
+cp "$OUT/qemu-system-arm" "$DIST/MacOS/qemu-system-arm"
+chmod 755 "$DIST/MacOS/qemu-system-arm"
+strip -x "$DIST/MacOS/qemu-system-arm" || true
 
 # Copy keymaps so -L finds en-us cleanly
 cp -f "$SRC/pc-bios/keymaps/en-us" "$SRC/pc-bios/keymaps/common" "$SRC/pc-bios/keymaps/modifiers" "$DIST/share/qemu/keymaps/" 2>/dev/null || true
 
 # 3. Recursively bundle non-system dylibs & rewrite install names
 echo "=== Bundling non-system dylibs into $DIST/Frameworks ==="
-python3 - "$DIST/qemu-system-arm" "$DIST/Frameworks" <<'PY'
+python3 - "$DIST/MacOS/qemu-system-arm" "$DIST/Frameworks" <<'PY'
 import os, shutil, subprocess, sys
 from collections import deque
 
@@ -214,6 +214,6 @@ print(f"Bundled {len(copied)} dylibs cleanly: {sorted(copied.keys())}")
 PY
 
 echo "=== macOS Goldfish QEMU ready ==="
-ls -lh "$DIST/qemu-system-arm"
-otool -L "$DIST/qemu-system-arm"
-"$DIST/qemu-system-arm" -M help | grep -i goldfish
+ls -lh "$DIST/MacOS/qemu-system-arm"
+otool -L "$DIST/MacOS/qemu-system-arm"
+"$DIST/MacOS/qemu-system-arm" -M help | grep -i goldfish
