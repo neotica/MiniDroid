@@ -21,12 +21,16 @@ struct HubView: View {
         allFlavors.filter { $0.category.name == "NEOTICA_OS" }
     }
 
+    private var desktopExclusiveFlavors: [GuestFlavorSpec] {
+        allFlavors.filter { $0.desktopOnly }
+    }
+
     private var phoneTabletFlavors: [GuestFlavorSpec] {
-        allFlavors.filter { $0.category.name == "PHONE_TABLET" }
+        allFlavors.filter { $0.category.name == "PHONE_TABLET" && !$0.desktopOnly }
     }
 
     private var wearFlavors: [GuestFlavorSpec] {
-        allFlavors.filter { $0.category.name == "WEAR" }
+        allFlavors.filter { $0.category.name == "WEAR" && !$0.desktopOnly }
     }
 
     private var selectedSpec: GuestFlavorSpec? {
@@ -39,6 +43,13 @@ struct HubView: View {
                 Section("NeoticaOS Custom Firmware") {
                     ForEach(neoticaFlavors, id: \.id) { spec in
                         sidebarRow(for: spec)
+                    }
+                }
+                if !desktopExclusiveFlavors.isEmpty {
+                    Section("Desktop Exclusives") {
+                        ForEach(desktopExclusiveFlavors, id: \.id) { spec in
+                            sidebarRow(for: spec)
+                        }
                     }
                 }
                 Section("Phones & Tablets") {
@@ -148,6 +159,14 @@ struct HubView: View {
                         HStack(spacing: 8) {
                             Text(spec.title)
                                 .font(.largeTitle.bold())
+                            if spec.desktopOnly {
+                                Text("Desktop Only")
+                                    .font(.caption.weight(.semibold))
+                                    .padding(.horizontal, 8)
+                                    .padding(.vertical, 3)
+                                    .background(Color.accentColor.opacity(0.18), in: Capsule())
+                                    .foregroundStyle(Color.accentColor)
+                            }
                             if isRunning {
                                 Text("Running")
                                     .font(.caption.weight(.semibold))

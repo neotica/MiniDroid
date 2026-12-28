@@ -106,8 +106,14 @@ final class RomManager: ObservableObject {
         if !fm.fileExists(atPath: userdata.path) {
             try fm.copyItem(at: rom.userdataBase, to: userdata)
         }
-        if !fm.fileExists(atPath: cache.path) {
-            fm.createFile(atPath: cache.path, contents: Data())
+        let needsExt4Cache = isExt4Image(rom.system) || isExt4Image(rom.userdataBase)
+        let cacheSize = (try? fm.attributesOfItem(atPath: cache.path)[.size] as? NSNumber)?.int64Value ?? -1
+        if !fm.fileExists(atPath: cache.path) || (needsExt4Cache && cacheSize < 4096) {
+            if needsExt4Cache {
+                try createExt4CacheImage(at: cache, fallbackUserdata: rom.userdataBase)
+            } else {
+                fm.createFile(atPath: cache.path, contents: Data())
+            }
         }
         if !fm.fileExists(atPath: sdcard.path) {
             MacosRomMetadata.shared.ensureSdCardImage(path: sdcard.path, sizeMb: sdCardSizeMb)
@@ -120,6 +126,60 @@ final class RomManager: ObservableObject {
             sdcard: sdcard,
             bootLog: bootLog
         )
+    }
+
+    private func isExt4Image(_ url: URL) -> Bool {
+        guard let fh = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? fh.close() }
+        do {
+            try fh.seek(toOffset: 1024 + 56)
+            if let magic = try fh.read(upToCount: 2), magic.count == 2 {
+                return magic[0] == 0x53 && magic[1] == 0xEF
+            }
+        } catch {
+            return false
+        }
+        return false
+    }
+
+    private func resolveExt4CacheTemplate() -> URL? {
+        var candidates: [URL] = []
+        if let resURL = Bundle.main.resourceURL {
+            candidates.append(resURL.appendingPathComponent("ext4-cache-64m.img.gz"))
+        }
+        // Local repo checkout fallback during `swift run`
+        candidates.append(URL(fileURLWithPath: "macos-app/Resources/ext4-cache-64m.img.gz"))
+        candidates.append(URL(fileURLWithPath: "../macos-app/Resources/ext4-cache-64m.img.gz"))
+        return candidates.first { fm.fileExists(atPath: $0.path) }
+    }
+
+    private func createExt4CacheImage(at destination: URL, fallbackUserdata: URL) throws {
+        if fm.fileExists(atPath: destination.path) {
+            try fm.removeItem(at: destination)
+        }
+        if let template = resolveExt4CacheTemplate() {
+            let tmpOut = destination.appendingPathExtension("tmp")
+            if fm.fileExists(atPath: tmpOut.path) {
+                try? fm.removeItem(at: tmpOut)
+            }
+            fm.createFile(atPath: tmpOut.path, contents: nil)
+            let outHandle = try FileHandle(forWritingTo: tmpOut)
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/gzip")
+            proc.arguments = ["-dc", template.path]
+            proc.standardOutput = outHandle
+            proc.standardError = FileHandle.nullDevice
+            try proc.run()
+            proc.waitUntilExit()
+            try? outHandle.close()
+            if proc.terminationStatus == 0 {
+                try fm.moveItem(at: tmpOut, to: destination)
+                return
+            }
+            try? fm.removeItem(at: tmpOut)
+        }
+        // Fallback: clone stock empty ext4 userdata image
+        try fm.copyItem(at: fallbackUserdata, to: destination)
     }
 
     func wipeInstanceData(for flavorId: String) throws {
@@ -330,15 +390,84 @@ final class RomManager: ObservableObject {
         }
         try fm.createDirectory(at: dstDir, withIntermediateDirectories: true)
 
+        let dstRamdisk = dstDir.appendingPathComponent("ramdisk.img")
         try fm.copyItem(at: kernel, to: dstDir.appendingPathComponent("kernel-qemu"))
-        try fm.copyItem(at: ramdisk, to: dstDir.appendingPathComponent("ramdisk.img"))
+        try fm.copyItem(at: ramdisk, to: dstRamdisk)
         try fm.copyItem(at: system, to: dstDir.appendingPathComponent("system.img"))
         try fm.copyItem(at: userdata, to: dstDir.appendingPathComponent("userdata-base.img"))
+        patchRamdiskIfNeeded(at: dstRamdisk, flavorId: flavorId)
         try "\(tag)\n".write(
             to: dstDir.appendingPathComponent("rom.fingerprint"),
             atomically: true,
             encoding: .utf8
         )
+    }
+
+    /// Applies the same ramdisk.img binary patches as scripts/prepare-rom.sh:
+    /// 1) `/proc/cpu/alignment 4` -> `2` so ARMv5 unaligned loads (e.g. Android 3.2) fix up instead of SIGBUS
+    /// 2) `ro.secure=1` -> `0` on Wear 7.1 so loopback ADB connects without host RSA prompts
+    private func patchRamdiskIfNeeded(at ramdiskURL: URL, flavorId: String) {
+        let decProc = Process()
+        decProc.executableURL = URL(fileURLWithPath: "/usr/bin/gzip")
+        decProc.arguments = ["-dc", ramdiskURL.path]
+        let outPipe = Pipe()
+        decProc.standardOutput = outPipe
+        decProc.standardError = FileHandle.nullDevice
+        guard (try? decProc.run()) != nil else { return }
+        var raw = outPipe.fileHandleForReading.readDataToEndOfFile()
+        decProc.waitUntilExit()
+        guard decProc.terminationStatus == 0, !raw.isEmpty else { return }
+
+        var changed = false
+        if replaceBytes(in: &raw, target: "write /proc/cpu/alignment 4", replacement: "write /proc/cpu/alignment 2") {
+            changed = true
+        }
+        if flavorId == "wear71" {
+            if replaceBytes(in: &raw, target: "ro.secure=1", replacement: "ro.secure=0") {
+                changed = true
+            }
+        }
+        guard changed else { return }
+
+        let tmpOut = ramdiskURL.appendingPathExtension("patched.gz")
+        fm.createFile(atPath: tmpOut.path, contents: nil)
+        guard let outHandle = try? FileHandle(forWritingTo: tmpOut) else { return }
+        let encProc = Process()
+        encProc.executableURL = URL(fileURLWithPath: "/usr/bin/gzip")
+        encProc.arguments = ["-6", "-c"]
+        let inPipe = Pipe()
+        encProc.standardInput = inPipe
+        encProc.standardOutput = outHandle
+        encProc.standardError = FileHandle.nullDevice
+        guard (try? encProc.run()) != nil else {
+            try? outHandle.close()
+            try? fm.removeItem(at: tmpOut)
+            return
+        }
+        inPipe.fileHandleForWriting.write(raw)
+        try? inPipe.fileHandleForWriting.close()
+        encProc.waitUntilExit()
+        try? outHandle.close()
+        if encProc.terminationStatus == 0 {
+            try? fm.removeItem(at: ramdiskURL)
+            try? fm.moveItem(at: tmpOut, to: ramdiskURL)
+        } else {
+            try? fm.removeItem(at: tmpOut)
+        }
+    }
+
+    private func replaceBytes(in data: inout Data, target: String, replacement: String) -> Bool {
+        let needle = Data(target.utf8)
+        let repl = Data(replacement.utf8)
+        guard needle.count == repl.count, !needle.isEmpty else { return false }
+        var changed = false
+        var searchStart = data.startIndex
+        while let range = data.range(of: needle, options: [], in: searchStart..<data.endIndex) {
+            data.replaceSubrange(range, with: repl)
+            searchStart = range.upperBound
+            changed = true
+        }
+        return changed
     }
 
     private func findFile(named target: String, under root: URL) -> URL? {

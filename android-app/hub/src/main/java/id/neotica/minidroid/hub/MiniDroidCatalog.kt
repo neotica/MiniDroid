@@ -44,7 +44,7 @@ object MiniDroidCatalog {
     const val RELEASES_URL = FlavorCatalog.RELEASES_URL
     private const val LATEST_RELEASE_API = FlavorCatalog.LATEST_RELEASE_API
 
-    val all: List<FlavorSpec> = FlavorCatalog.all.map { spec ->
+    val all: List<FlavorSpec> = FlavorCatalog.mobile.map { spec ->
         FlavorSpec(
             id = spec.id,
             title = spec.title,

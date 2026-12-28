@@ -62,8 +62,11 @@ chmod 755 "$APP_BUNDLE/Contents/MacOS/qemu-system-arm"
 cp -R "$QEMU_DIST/Frameworks/." "$APP_BUNDLE/Contents/Frameworks/"
 cp -R "$QEMU_DIST/share/qemu/keymaps/." "$APP_BUNDLE/Contents/Resources/keymaps/" 2>/dev/null || true
 
-# Copy shared device skin PNGs (HTC Dream Black & White)
+# Copy shared device skin PNGs (HTC Dream Black & White) and ext4 /cache template
 cp "$ROOT/android-app/app/src/main/assets/skins/"*.png "$APP_BUNDLE/Contents/Resources/skins/"
+if [ -f "$APP_DIR/Resources/ext4-cache-64m.img.gz" ]; then
+    cp "$APP_DIR/Resources/ext4-cache-64m.img.gz" "$APP_BUNDLE/Contents/Resources/"
+fi
 
 # Write Info.plist
 cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF

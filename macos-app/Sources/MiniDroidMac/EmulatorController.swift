@@ -1,7 +1,7 @@
 import AppKit
 import CoreGraphics
 import Foundation
-import MiniDroidCore
+@preconcurrency import MiniDroidCore
 
 /// Registry of active macOS emulator sessions so multiple flavors can run side-by-side
 /// and be cleanly shut down when MiniDroid quits.
@@ -134,7 +134,9 @@ final class EmulatorController: ObservableObject {
             proc.arguments = Array(args.dropFirst())
             proc.currentDirectoryURL = disks.instanceDir
             proc.standardOutput = FileHandle.nullDevice
-            proc.standardError = FileHandle.nullDevice
+            let qemuLogURL = disks.instanceDir.appendingPathComponent("qemu.log")
+            FileManager.default.createFile(atPath: qemuLogURL.path, contents: nil)
+            proc.standardError = (try? FileHandle(forWritingTo: qemuLogURL)) ?? FileHandle.nullDevice
             proc.terminationHandler = { [weak self] finishedProc in
                 let code = finishedProc.terminationStatus
                 DispatchQueue.main.async {
@@ -339,8 +341,9 @@ final class EmulatorController: ObservableObject {
         }
 
         func onVncConnected(width: Int32, height: Int32) {
-            DispatchQueue.main.async { [weak self] in
-                guard let c = self?.controller else { return }
+            let ctrl = self.controller
+            DispatchQueue.main.async { [weak ctrl] in
+                guard let c = ctrl else { return }
                 c.frameSize = CGSize(width: Int(width), height: Int(height))
                 c.statusText = "\(c.spec.osName) (\(width)\u{00D7}\(height))"
             }
@@ -367,21 +370,24 @@ final class EmulatorController: ObservableObject {
                 intent: .defaultIntent
             ) else { return }
 
-            DispatchQueue.main.async { [weak self] in
-                self?.controller?.currentFrame = cgImage
+            let ctrl = self.controller
+            DispatchQueue.main.async { [weak ctrl] in
+                ctrl?.currentFrame = cgImage
             }
         }
 
         func onVncDisconnected(reason: String) {
-            DispatchQueue.main.async { [weak self] in
-                guard let c = self?.controller, c.isRunning else { return }
+            let ctrl = self.controller
+            DispatchQueue.main.async { [weak ctrl] in
+                guard let c = ctrl, c.isRunning else { return }
                 c.statusText = "Connecting (\(reason))..."
             }
         }
 
         func onScreenStateChanged(screenOn: Bool) {
-            DispatchQueue.main.async { [weak self] in
-                self?.controller?.isScreenOff = !screenOn
+            let ctrl = self.controller
+            DispatchQueue.main.async { [weak ctrl] in
+                ctrl?.isScreenOff = !screenOn
             }
         }
 
@@ -402,8 +408,9 @@ final class EmulatorController: ObservableObject {
         }
 
         func onLogLine(line: String) {
-            DispatchQueue.main.async { [weak self] in
-                guard let c = self?.controller else { return }
+            let ctrl = self.controller
+            DispatchQueue.main.async { [weak ctrl] in
+                guard let c = ctrl else { return }
                 c.logcatLines.append(line)
                 if c.logcatLines.count > 1500 {
                     c.logcatLines.removeFirst(c.logcatLines.count - 1500)
@@ -413,8 +420,9 @@ final class EmulatorController: ObservableObject {
 
         func onLogEnded(error: String?) {
             if let error {
-                DispatchQueue.main.async { [weak self] in
-                    self?.controller?.logcatLines.append("[logcat] \(error)")
+                let ctrl = self.controller
+                DispatchQueue.main.async { [weak ctrl] in
+                    ctrl?.logcatLines.append("[logcat] \(error)")
                 }
             }
         }

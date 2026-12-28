@@ -265,7 +265,10 @@ if [ "$IS_EXT4" -eq 1 ]; then
     if [ -n "$MKE2FS_BIN" ]; then
         echo "=== Formatting 64 MB ext4 cache.img for $FLAVOR ($MKE2FS_BIN) ==="
         python3 -c 'open(__import__("sys").argv[1], "wb").truncate(64 * 1024 * 1024)' "$IMG/cache.img"
-        "$MKE2FS_BIN" -q -t ext4 -O ^metadata_csum,^64bit -F "$IMG/cache.img"
+        "$MKE2FS_BIN" -q -t ext4 -b 4096 \
+            -O ^metadata_csum,^64bit,^orphan_file,^flex_bg,^huge_file,^dir_nlink,^extra_isize \
+            -E lazy_itable_init=0,lazy_journal_init=0 \
+            -F "$IMG/cache.img"
     else
         echo "=== mke2fs not found; reusing stock empty ext4 userdata.img as cache.img ==="
         cp "$IMG/userdata.img" "$IMG/cache.img"

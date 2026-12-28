@@ -436,10 +436,13 @@ static void nand_add_partition(GoldfishNandState *s, const char *name,
                                bool copy_to_tmp, bool is_ext4)
 {
     GoldfishNandPart *p = &s->parts[s->part_count];
-    /* ext4 mounts via mtdblock which issues 512-byte sector reads; YAFFS2 uses 2048+64B OOB pages */
+    /* ext4 mounts via mtdblock (512-byte sectors) with 4 KB filesystem blocks; using a 4 KB
+     * erase block matches one guest page / ext4 block, avoids 128 KB read-modify-erase-write
+     * amplification, and prevents Linux 3.4 mtdblock multi-page vmalloc() buffer corruption.
+     * YAFFS2 continues to use standard 2048+64B OOB pages with 64 pages per erase block. */
     uint32_t page_size = is_ext4 ? 512 : 2048;
     uint32_t extra_size = is_ext4 ? 0 : 64;
-    uint32_t erase_pages = is_ext4 ? 256 : 64;
+    uint32_t erase_pages = is_ext4 ? 8 : 64;
     uint32_t erase_size = erase_pages * (page_size + extra_size);
     uint64_t dev_size = min_size;
     int fd = -1;

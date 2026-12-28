@@ -9,9 +9,15 @@ import kotlin.test.assertTrue
 class SharedCoreTest {
 
     @Test
-    fun flavorCatalogHas13UniqueNonCollidingFlavors() {
+    fun flavorCatalogHasUniqueNonCollidingMobileAndDesktopFlavors() {
         val all = FlavorCatalog.all
-        assertEquals(13, all.size)
+        val mobile = FlavorCatalog.mobile
+        val desktopOnly = FlavorCatalog.desktopExclusive
+
+        assertEquals(13, mobile.size)
+        assertEquals(3, desktopOnly.size)
+        assertEquals(16, all.size)
+        assertEquals(setOf("jellybean41", "jellybean42", "kitkat"), desktopOnly.map { it.id }.toSet())
         assertEquals(all.size, all.map { it.id }.toSet().size)
         assertEquals(all.size, all.map { it.packageName }.toSet().size)
         assertEquals(all.size, all.map { it.portOffset }.toSet().size)

@@ -40,7 +40,8 @@ data class GuestFlavorSpec(
     val displaySummary: String,
     val category: GuestCategory,
     val releaseApkPrefix: String,
-    val romSource: RomSource
+    val romSource: RomSource,
+    val desktopOnly: Boolean = false
 ) {
     val vncDisplay: Int get() = 1 + portOffset
     val vncPort: Int get() = 5900 + vncDisplay
@@ -60,6 +61,8 @@ object FlavorCatalog {
         "qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1"
     private const val GLES0_APPEND =
         "qemu=1 console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1 qemu.gles=0"
+    private const val GLES0_PERMISSIVE_APPEND =
+        "qemu=1 androidboot.selinux=permissive console=ttyS0 android.checkjni=0 android.ndns=1 android.qemud=ttyS1 android.ril=ttyS1 qemu.gles=0"
 
     val all: List<GuestFlavorSpec> = listOf(
         GuestFlavorSpec(
@@ -83,7 +86,10 @@ object FlavorCatalog {
             category = GuestCategory.PHONE_TABLET,
             releaseApkPrefix = "MiniDroid-sooner-",
             romSource = RomSource.AndroidSdkZip(
-                urls = listOf("https://dl.google.com/android/android_sdk_linux_m3-rc37a.zip"),
+                urls = listOf(
+                    "https://archive.org/download/android_1.x_sdk_archive/Android%201.0/m3-rc37/android_sdk_windows_m3-rc37a.zip",
+                    "https://archive.org/download/android_1.x_sdk_archive/Android%201.0/m3-rc22/android_sdk_linux_m3-rc22a.zip"
+                ),
                 defaultScreen = 0,
                 heapSize = "16m",
                 skipHoloMarket = true
@@ -110,7 +116,10 @@ object FlavorCatalog {
             category = GuestCategory.PHONE_TABLET,
             releaseApkPrefix = "MiniDroid-1.0-",
             romSource = RomSource.AndroidSdkZip(
-                urls = listOf("https://dl.google.com/android/android-sdk-linux_x86-1.0_r2.zip"),
+                urls = listOf(
+                    "https://archive.org/download/android_1.x_sdk_archive/Android%201.0/1.0_r2/android-sdk-linux_x86-1.0_r2.zip",
+                    "https://archive.org/download/android_1.x_sdk_archive/Android%201.0/1.0_r1/android-sdk-linux_x86-1.0_r1.zip"
+                ),
                 defaultScreen = 1,
                 heapSize = "16m",
                 skipHoloMarket = true
@@ -415,8 +424,105 @@ object FlavorCatalog {
             category = GuestCategory.NEOTICA_OS,
             releaseApkPrefix = "NeoticaOS-2.2-",
             romSource = RomSource.NeoticaRelease(assetFilter = "2.2-froyo-firmware")
+        ),
+        // Desktop-only high-spec Android targets (ARMv7a + 512 MB + ext4; excluded from mobile Hub)
+        GuestFlavorSpec(
+            id = "jellybean41",
+            title = "MiniDroid 4.1",
+            osName = "Android 4.1.2",
+            codename = "Jelly Bean",
+            apiLevel = 16,
+            emoji = "\uD83C\uDF6C",
+            accentColorHex = "#039BE5",
+            packageName = "id.neotica.minidroid.jellybean41",
+            cpu = "cortex-a8",
+            ramMb = 512,
+            width = 480,
+            height = 800,
+            lcdDensity = 240,
+            isCircular = false,
+            portOffset = 130,
+            kernelAppend = GLES0_APPEND,
+            displaySummary = "480\u00D7800 \u2022 ARMv7 \u2022 512 MB \u2022 Desktop Only",
+            category = GuestCategory.PHONE_TABLET,
+            releaseApkPrefix = "MiniDroid-jb41-",
+            romSource = RomSource.AndroidSdkZip(
+                urls = listOf(
+                    "https://dl.google.com/android/repository/sys-img/android/armeabi-v7a-16_r06.zip"
+                ),
+                defaultScreen = 2,
+                heapSize = "48m",
+                skipHoloMarket = true
+            ),
+            desktopOnly = true
+        ),
+        GuestFlavorSpec(
+            id = "jellybean42",
+            title = "MiniDroid 4.2",
+            osName = "Android 4.2.2",
+            codename = "Jelly Bean",
+            apiLevel = 17,
+            emoji = "\uD83C\uDF6C",
+            accentColorHex = "#0277BD",
+            packageName = "id.neotica.minidroid.jellybean42",
+            cpu = "cortex-a8",
+            ramMb = 512,
+            width = 480,
+            height = 800,
+            lcdDensity = 240,
+            isCircular = false,
+            portOffset = 140,
+            kernelAppend = GLES0_APPEND,
+            displaySummary = "480\u00D7800 \u2022 ARMv7 \u2022 512 MB \u2022 Desktop Only",
+            category = GuestCategory.PHONE_TABLET,
+            releaseApkPrefix = "MiniDroid-jb42-",
+            romSource = RomSource.AndroidSdkZip(
+                urls = listOf(
+                    "https://dl.google.com/android/repository/sys-img/android/armeabi-v7a-17_r06.zip"
+                ),
+                defaultScreen = 2,
+                heapSize = "48m",
+                skipHoloMarket = true
+            ),
+            desktopOnly = true
+        ),
+        GuestFlavorSpec(
+            id = "kitkat",
+            title = "MiniDroid 4.4",
+            osName = "Android 4.4.2",
+            codename = "KitKat",
+            apiLevel = 19,
+            emoji = "\uD83C\uDF6B",
+            accentColorHex = "#C62828",
+            packageName = "id.neotica.minidroid.kitkat",
+            cpu = "cortex-a8",
+            ramMb = 512,
+            width = 480,
+            height = 800,
+            lcdDensity = 240,
+            isCircular = false,
+            portOffset = 150,
+            kernelAppend = GLES0_PERMISSIVE_APPEND,
+            displaySummary = "480\u00D7800 \u2022 ARMv7 \u2022 512 MB \u2022 Desktop Only",
+            category = GuestCategory.PHONE_TABLET,
+            releaseApkPrefix = "MiniDroid-kitkat-",
+            romSource = RomSource.AndroidSdkZip(
+                urls = listOf(
+                    "https://dl.google.com/android/repository/sys-img/android/armeabi-v7a-19_r05.zip"
+                ),
+                defaultScreen = 2,
+                heapSize = "48m",
+                skipHoloMarket = true
+            ),
+            desktopOnly = true
         )
     )
+
+    /** Flavors shipped for Android mobile devices (excludes heavier desktop-only targets). */
+    val mobile: List<GuestFlavorSpec> = all.filter { !it.desktopOnly }
+
+    /** Heavier targets enabled exclusively on MiniDroid Desktop (macOS). */
+    val desktopExclusive: List<GuestFlavorSpec> = all.filter { it.desktopOnly }
 
     fun findById(id: String?): GuestFlavorSpec? = all.firstOrNull { it.id == id }
 
