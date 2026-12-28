@@ -13,6 +13,7 @@ DIST="$ROOT/dist-macos"
 APP_BUNDLE="$DIST/MiniDroid.app"
 
 VERSION_NAME="${1:-$(grep '^MINIDROID_VERSION_NAME=' "$ROOT/android-app/gradle.properties" | cut -d= -f2)}"
+BUNDLE_SHORT_VERSION="${VERSION_NAME#v}"
 VERSION_CODE="$(grep '^MINIDROID_VERSION_CODE=' "$ROOT/android-app/gradle.properties" | cut -d= -f2)"
 
 if [ "$(uname -s)" != "Darwin" ]; then
@@ -68,6 +69,30 @@ if [ -f "$APP_DIR/Resources/ext4-cache-64m.img.gz" ]; then
     cp "$APP_DIR/Resources/ext4-cache-64m.img.gz" "$APP_BUNDLE/Contents/Resources/"
 fi
 
+# Build multi-resolution macOS AppIcon.icns from 1024x1024 AppIcon.png
+ICON_PNG="$APP_DIR/Resources/AppIcon.png"
+ICON_PLIST_ENTRY=""
+if [ -f "$ICON_PNG" ]; then
+    echo "=== Generating AppIcon.icns ==="
+    ICONSET="$DIST/AppIcon.iconset"
+    rm -rf "$ICONSET"
+    mkdir -p "$ICONSET"
+    sips -z 16 16     "$ICON_PNG" --out "$ICONSET/icon_16x16.png" >/dev/null
+    sips -z 32 32     "$ICON_PNG" --out "$ICONSET/icon_16x16@2x.png" >/dev/null
+    sips -z 32 32     "$ICON_PNG" --out "$ICONSET/icon_32x32.png" >/dev/null
+    sips -z 64 64     "$ICON_PNG" --out "$ICONSET/icon_32x32@2x.png" >/dev/null
+    sips -z 128 128   "$ICON_PNG" --out "$ICONSET/icon_128x128.png" >/dev/null
+    sips -z 256 256   "$ICON_PNG" --out "$ICONSET/icon_128x128@2x.png" >/dev/null
+    sips -z 256 256   "$ICON_PNG" --out "$ICONSET/icon_256x256.png" >/dev/null
+    sips -z 512 512   "$ICON_PNG" --out "$ICONSET/icon_256x256@2x.png" >/dev/null
+    sips -z 512 512   "$ICON_PNG" --out "$ICONSET/icon_512x512.png" >/dev/null
+    cp "$ICON_PNG"    "$ICONSET/icon_512x512@2x.png"
+    iconutil -c icns "$ICONSET" -o "$APP_BUNDLE/Contents/Resources/AppIcon.icns"
+    rm -rf "$ICONSET"
+    ICON_PLIST_ENTRY="    <key>CFBundleIconFile</key>
+    <string>AppIcon</string>"
+fi
+
 # Write Info.plist
 cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -78,6 +103,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <string>en</string>
     <key>CFBundleExecutable</key>
     <string>MiniDroid</string>
+${ICON_PLIST_ENTRY}
     <key>CFBundleIdentifier</key>
     <string>id.neotica.minidroid.macos</string>
     <key>CFBundleInfoDictionaryVersion</key>
@@ -89,7 +115,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<EOF
     <key>CFBundlePackageType</key>
     <string>APPL</string>
     <key>CFBundleShortVersionString</key>
-    <string>${VERSION_NAME}</string>
+    <string>${BUNDLE_SHORT_VERSION}</string>
     <key>CFBundleVersion</key>
     <string>${VERSION_CODE}</string>
     <key>LSMinimumSystemVersion</key>

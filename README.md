@@ -38,9 +38,20 @@ Each Android version builds as its own standalone APK with a separate package ID
 
 > **MiniDroid Hub** (`id.neotica.minidroid.hub`) is a lightweight companion launcher that lists all 13 MiniDroid, MiniWear & NeoticaOS flavors, shows each installed flavor's version and update status against the latest release, highlights actively running VMs in real time, and launches any installed flavor in one tap.
 
+### Desktop-Only Targets (macOS Apple Silicon)
+
+The native **macOS** SwiftUI app (`MiniDroid.app`, powered by shared Kotlin Multiplatform `:shared` core + bundled Goldfish `qemu-system-arm`) runs all 13 flavors above **plus** 3 higher-spec desktop-only targets that download official Android SDK images on demand:
+
+| Flavor | Guest OS | CPU / RAM | Display |
+| --- | --- | --- | --- |
+| **MiniDroid 4.1** | Android 4.1.2 (Jelly Bean, API 16) | ARMv7 (`cortex-a8`) / 512 MB | 480×800 @ 240 dpi |
+| **MiniDroid 4.2** | Android 4.2.2 (Jelly Bean, API 17) | ARMv7 (`cortex-a8`) / 512 MB | 480×800 @ 240 dpi |
+| **MiniDroid 4.4** | Android 4.4.2 (KitKat, API 19) | ARMv7 (`cortex-a8`) / 512 MB | 480×800 @ 240 dpi |
+
 ## Features
 
-- **13 Side-by-Side Flavors (2007–2017 + NeoticaOS):** Run everything from pre-release Android M3 *Sooner* and Android 1.0 up through Honeycomb tablets, Ice Cream Sandwich, round Android Wear / Wear OS watches, and custom-built **[NeoticaOS](https://github.com/neotica-systems/NeoticaOS)** (1.6 Donut & 2.2 Froyo) simultaneously.
+- **13 Mobile Flavors + 3 Desktop Exclusives (2007–2017 + NeoticaOS):** Run everything from pre-release Android M3 *Sooner* and Android 1.0 up through Honeycomb tablets, Ice Cream Sandwich, Jelly Bean & KitKat (macOS), round Android Wear / Wear OS watches, and custom-built **[NeoticaOS](https://github.com/neotica-systems/NeoticaOS)** (1.6 Donut & 2.2 Froyo) simultaneously.
+- **Native macOS Desktop App (Apple Silicon):** Unified SwiftUI Hub + multi-window emulator (`MiniDroid.app`) with on-demand ROM downloads, local NeoticaOS `.tar.gz` import, Retina canvas, interactive HTC Dream Black/White skins, physical keyboard & trackball scrolling, AVAudioEngine sound, drag-and-drop APK install, and live Logcat.
 - **MiniDroid Hub Launcher:** One home screen for your entire retro fleet with live **Running** indicators, per-flavor version checks, and direct release download links.
 - **Built-in [HoloMarket](https://github.com/neotica/HoloMarket):** Pre-installed in `/system/app` (Android 1.5–4.0) and pinned on the Home screen next to Browser.
 - **Full Hardware Emulation:** Live **3G internet** over your phone's Wi-Fi/Mobile Data, **44.1 kHz audio**, and **accelerometer/orientation sensors** (with an in-app rotation lock toggle).
@@ -51,7 +62,10 @@ Each Android version builds as its own standalone APK with a separate package ID
 
 ## Download
 
-Grab the latest prebuilt Release APKs (plus `MiniDroid-Hub` and `SHA256SUMS.txt`) for `arm64-v8a` Android 9+ devices from the **[GitHub Releases](https://github.com/neotica/MiniDroid/releases)** page.
+Grab the latest prebuilt releases from the **[GitHub Releases](https://github.com/neotica/MiniDroid/releases)** page:
+
+- **macOS (Apple Silicon, macOS 14+):** Download `MiniDroid-v*-macos-arm64.dmg`, drag `MiniDroid.app` to `/Applications`, and run `xattr -cr /Applications/MiniDroid.app` once before first launch (ad-hoc signed).
+- **Android (arm64-v8a, Android 9+):** Download `MiniDroid-Hub-v*.apk` (recommended) or individual flavor APKs, verified via `SHA256SUMS.txt`.
 
 ## Documentation
 
