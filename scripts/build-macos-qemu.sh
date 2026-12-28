@@ -100,9 +100,12 @@ if [ ! -f "$OUT/build.ninja" ]; then
             --target-list=arm-softmmu \
             --without-default-features \
             --enable-tcg \
+            --enable-pixman \
             --enable-vnc \
             --enable-slirp \
             --enable-fdt=system \
+            --enable-trace-backends=nop \
+            --audio-drv-list= \
             --disable-cocoa \
             --disable-tools \
             --disable-docs \
