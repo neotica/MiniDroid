@@ -83,7 +83,7 @@ import platform.posix.socklen_tVar
 import platform.posix.timeval
 import platform.posix.unlink
 import platform.posix.write
-import kotlin.concurrent.AtomicInt
+import kotlin.concurrent.Volatile
 
 private fun hostToNet16(port: Int): UShort =
     (((port and 0xFF) shl 8) or ((port ushr 8) and 0xFF)).toUShort()
@@ -141,73 +141,83 @@ actual fun sleepMs(ms: Long) {
     }
 }
 
-actual class PlatformTaskHandle(private val cancelledFlag: AtomicInt) {
+internal class CancelToken {
+    @Volatile
+    var cancelled: Boolean = false
+}
+
+actual class PlatformTaskHandle internal constructor(private val token: CancelToken) {
     actual fun cancel() {
-        cancelledFlag.value = 1
+        token.cancelled = true
     }
 }
 
 actual class PlatformScheduler actual constructor(name: String) {
     private val queue: dispatch_queue_t = dispatch_queue_create(name, null)
-    private val stopped = AtomicInt(0)
+
+    @Volatile
+    private var stopped: Boolean = false
 
     actual fun execute(block: () -> Unit) {
-        if (stopped.value != 0) return
+        if (stopped) return
         dispatch_async(queue) {
-            if (stopped.value == 0) {
+            if (!stopped) {
                 block()
             }
         }
     }
 
     actual fun scheduleOnce(delayMs: Long, block: () -> Unit): PlatformTaskHandle {
-        val cancelled = AtomicInt(0)
-        if (stopped.value != 0) {
-            cancelled.value = 1
-            return PlatformTaskHandle(cancelled)
+        val token = CancelToken()
+        if (stopped) {
+            token.cancelled = true
+            return PlatformTaskHandle(token)
         }
         val whenTime = dispatch_time(DISPATCH_TIME_NOW, delayMs.coerceAtLeast(0L) * 1_000_000L)
         dispatch_after(whenTime, queue) {
-            if (stopped.value == 0 && cancelled.value == 0) {
+            if (!stopped && !token.cancelled) {
                 block()
             }
         }
-        return PlatformTaskHandle(cancelled)
+        return PlatformTaskHandle(token)
     }
 
     actual fun scheduleFixedDelay(initialDelayMs: Long, periodMs: Long, block: () -> Unit): PlatformTaskHandle {
-        val cancelled = AtomicInt(0)
-        if (stopped.value != 0) {
-            cancelled.value = 1
-            return PlatformTaskHandle(cancelled)
+        val token = CancelToken()
+        if (stopped) {
+            token.cancelled = true
+            return PlatformTaskHandle(token)
         }
         val safePeriod = periodMs.coerceAtLeast(1L)
 
         fun scheduleNext(delay: Long) {
             val whenTime = dispatch_time(DISPATCH_TIME_NOW, delay.coerceAtLeast(0L) * 1_000_000L)
             dispatch_after(whenTime, queue) {
-                if (stopped.value != 0 || cancelled.value != 0) return@dispatch_after
+                if (stopped || token.cancelled) return@dispatch_after
                 try {
                     block()
                 } catch (_: Exception) {
                 }
-                if (stopped.value == 0 && cancelled.value == 0) {
+                if (!stopped && !token.cancelled) {
                     scheduleNext(safePeriod)
                 }
             }
         }
 
         scheduleNext(initialDelayMs)
-        return PlatformTaskHandle(cancelled)
+        return PlatformTaskHandle(token)
     }
 
     actual fun shutdown() {
-        stopped.value = 1
+        stopped = true
     }
 }
 
 actual class PlatformSocket internal constructor(private val fd: Int) {
-    private val closedFlag = AtomicInt(0)
+    private val closeLock = PlatformLock()
+
+    @Volatile
+    private var closed: Boolean = false
     private val writeLock = PlatformLock()
     private val outBuf = ByteArray(16 * 1024)
     private var outPos = 0
@@ -221,7 +231,7 @@ actual class PlatformSocket internal constructor(private val fd: Int) {
     }
 
     actual val isClosed: Boolean
-        get() = closedFlag.value != 0
+        get() = closed
 
     actual fun setTcpNoDelay(enabled: Boolean) {
         if (isClosed) return
@@ -318,7 +328,13 @@ actual class PlatformSocket internal constructor(private val fd: Int) {
     }
 
     actual fun close() {
-        if (closedFlag.compareAndSet(0, 1)) {
+        val shouldClose = closeLock.withLock {
+            if (closed) false else {
+                closed = true
+                true
+            }
+        }
+        if (shouldClose) {
             shutdown(fd, SHUT_RDWR)
             close(fd)
         }
@@ -382,23 +398,32 @@ actual class PlatformSocket internal constructor(private val fd: Int) {
 }
 
 actual class PlatformServerSocket internal constructor(private val fd: Int) {
-    private val closedFlag = AtomicInt(0)
+    private val closeLock = PlatformLock()
+
+    @Volatile
+    private var closed: Boolean = false
 
     actual fun accept(): PlatformSocket {
-        if (closedFlag.value != 0) throw PlatformIoException("ServerSocket closed")
+        if (closed) throw PlatformIoException("ServerSocket closed")
         while (true) {
             val clientFd = accept(fd, null, null)
             if (clientFd >= 0) {
                 return PlatformSocket(clientFd)
             }
             val err = errno
-            if (err == EINTR && closedFlag.value == 0) continue
+            if (err == EINTR && !closed) continue
             throw PlatformIoException("accept() failed (errno=$err)")
         }
     }
 
     actual fun close() {
-        if (closedFlag.compareAndSet(0, 1)) {
+        val shouldClose = closeLock.withLock {
+            if (closed) false else {
+                closed = true
+                true
+            }
+        }
+        if (shouldClose) {
             shutdown(fd, SHUT_RDWR)
             close(fd)
         }

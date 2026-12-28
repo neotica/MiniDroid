@@ -30,7 +30,7 @@ object GuestKeyMap {
     fun lockPowerKeysym(apiLevel: Int): Int =
         if (apiLevel <= 7) KEYSYM_END else KEYSYM_POWER
 
-    fun keysymForSkinButton(action: SkinButtonAction, apiLevel: Int): Int? = when (action) {
+    fun keysymForSkinButton(action: SkinButtonAction, apiLevel: Int): Int = when (action) {
         SkinButtonAction.CALL -> KEYSYM_CALL
         SkinButtonAction.HOME -> KEYSYM_HOME
         SkinButtonAction.MENU -> KEYSYM_MENU

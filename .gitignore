@@ -38,3 +38,10 @@ android-app/**/*.iml
 android-app/.idea/
 android-app/app/src/main/jniLibs/
 android-app/app/src/*/assets/images/
+
+# macOS Desktop build outputs
+build-macos/
+dist-macos/
+macos-app/.build/
+macos-app/.swiftpm/
+macos-app/Frameworks/
