@@ -3,83 +3,46 @@ package id.neotica.minidroid
 import android.media.AudioAttributes
 import android.media.AudioFormat
 import android.media.AudioTrack
-import java.net.InetAddress
-import java.net.InetSocketAddress
-import java.net.ServerSocket
-import java.net.Socket
-import java.net.SocketTimeoutException
-import kotlin.concurrent.thread
+import id.neotica.minidroid.core.AudioStreamServerCore
 
 /**
- * Streams 44.1 kHz 16-bit LE stereo PCM from Goldfish audio (/dev/eac via QEMU chardev "audio0"
- * connected to 127.0.0.1:15558) straight into Android's native AudioTrack.
+ * Streams 44.1 kHz 16-bit LE stereo PCM from Goldfish audio (/dev/eac via shared KMP
+ * AudioStreamServerCore) straight into Android's native AudioTrack.
  */
 class AudioPlaybackServer(
-    private val port: Int = EmulatorService.AUDIO_PORT
+    port: Int = EmulatorService.AUDIO_PORT
 ) {
-    @Volatile
-    private var running = false
-    private var serverSocket: ServerSocket? = null
-
-    @Volatile
-    private var clientSocket: Socket? = null
-
     @Volatile
     var pcmTap: ((ByteArray, Int) -> Unit)? = null
 
-    fun start() {
-        if (running) return
-        val ss = ServerSocket().apply {
-            reuseAddress = true
-            bind(InetSocketAddress(InetAddress.getByName("127.0.0.1"), port), 4)
-        }
-        serverSocket = ss
-        running = true
+    private val trackLock = Any()
+    private var track: AudioTrack? = null
+    private var playing = false
 
-        thread(name = "MiniDroidAudio", isDaemon = true) {
-            try {
-                while (running) {
-                    val sock = try {
-                        ss.accept()
-                    } catch (_: Exception) {
-                        break
-                    }
-                    clientSocket = sock
-                    streamAudio(sock)
-                }
-            } finally {
-                try {
-                    ss.close()
-                } catch (_: Exception) {
-                }
-            }
-        }
-    }
+    private val core = AudioStreamServerCore(
+        port = port,
+        onPcm = { buf, len -> writePcm(buf, len) },
+        onIdle = { pauseAndFlush() },
+        onSessionEnded = { releaseTrack() }
+    )
+
+    fun start() = core.start()
 
     fun stop() {
-        running = false
-        try {
-            clientSocket?.close()
-        } catch (_: Exception) {
-        }
-        clientSocket = null
-        try {
-            serverSocket?.close()
-        } catch (_: Exception) {
-        }
-        serverSocket = null
+        core.stop()
+        releaseTrack()
     }
 
-    private fun streamAudio(sock: Socket) {
-        val sampleRate = 44100
+    private fun ensureTrackLocked(): AudioTrack? {
+        track?.let { return it }
+        val sampleRate = AudioStreamServerCore.SAMPLE_RATE
         val minBuf = AudioTrack.getMinBufferSize(
             sampleRate,
             AudioFormat.CHANNEL_OUT_STEREO,
             AudioFormat.ENCODING_PCM_16BIT
         ).coerceAtLeast(8192)
         val bufSize = maxOf(minBuf * 2, 16384)
-
-        val track = try {
+        return try {
             AudioTrack.Builder()
                 .setAudioAttributes(
                     AudioAttributes.Builder()
@@ -97,58 +60,61 @@ class AudioPlaybackServer(
                 .setBufferSizeInBytes(bufSize)
                 .setTransferMode(AudioTrack.MODE_STREAM)
                 .build()
+                .also { track = it }
         } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun writePcm(buf: ByteArray, len: Int) {
+        pcmTap?.let { tap ->
             try {
-                sock.close()
+                tap(buf, len)
             } catch (_: Exception) {
             }
-            return
         }
-
-        var playing = false
-        val rx = ByteArray(4096)
-
-        try {
-            sock.use { s ->
-                s.tcpNoDelay = true
-                s.soTimeout = 1500
-                val input = s.getInputStream()
-                while (running) {
-                    val n = try {
-                        input.read(rx)
-                    } catch (_: SocketTimeoutException) {
-                        if (playing) {
-                            try {
-                                track.pause()
-                                track.flush()
-                            } catch (_: Exception) {
-                            }
-                            playing = false
-                        }
-                        continue
-                    }
-                    if (n <= 0) break
-
-                    if (!playing) {
-                        track.play()
-                        playing = true
-                    }
-                    pcmTap?.let { tap ->
-                        try {
-                            tap(rx, n)
-                        } catch (_: Exception) {
-                        }
-                    }
-                    track.write(rx, 0, n, AudioTrack.WRITE_BLOCKING)
+        val t = synchronized(trackLock) {
+            val tr = ensureTrackLocked() ?: return
+            if (!playing) {
+                try {
+                    tr.play()
+                    playing = true
+                } catch (_: Exception) {
+                    return
                 }
             }
+            tr
+        }
+        try {
+            t.write(buf, 0, len, AudioTrack.WRITE_BLOCKING)
         } catch (_: Exception) {
-        } finally {
+        }
+    }
+
+    private fun pauseAndFlush() {
+        synchronized(trackLock) {
+            val tr = track ?: return
+            if (playing) {
+                try {
+                    tr.pause()
+                    tr.flush()
+                } catch (_: Exception) {
+                }
+                playing = false
+            }
+        }
+    }
+
+    private fun releaseTrack() {
+        synchronized(trackLock) {
+            val tr = track ?: return
+            track = null
             try {
-                if (playing) track.stop()
-                track.release()
+                if (playing) tr.stop()
+                tr.release()
             } catch (_: Exception) {
             }
+            playing = false
         }
     }
 }

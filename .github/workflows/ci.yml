@@ -44,7 +44,7 @@ jobs:
         run: yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null || true
 
       - name: Run unit tests
-        run: gradle -p android-app :app:testDonutDebugUnitTest :hub:testDebugUnitTest --no-daemon
+        run: gradle -p android-app :shared:desktopJvmTest :app:testDonutDebugUnitTest :hub:testDebugUnitTest --no-daemon
 
   build:
     name: Build (${{ matrix.flavor }})

@@ -240,16 +240,6 @@ class EmulatorService : Service() {
             val bootLog = ImageInstaller.bootLogFile(this)
             bootLog.delete()
 
-            val machineArg = buildString {
-                append("goldfish")
-                append(",system=").append(ImageInstaller.systemFile(this@EmulatorService).absolutePath)
-                append(",userdata=").append(ImageInstaller.userdataFile(this@EmulatorService).absolutePath)
-                append(",cache=").append(ImageInstaller.cacheFile(this@EmulatorService).absolutePath)
-                append(",sdcard=").append(ImageInstaller.sdcardFile(this@EmulatorService).absolutePath)
-                append(",width=").append(GuestProfile.width)
-                append(",height=").append(GuestProfile.height)
-            }
-
             val resolvFile = File(filesDir, "resolv.conf")
             writeHostResolvConf(resolvFile, null)
             registerHostDnsSync(resolvFile)
@@ -264,23 +254,27 @@ class EmulatorService : Service() {
                 }
             }
 
-            val tbSizeMb = if (GuestProfile.ramMb >= 256) 128 else 64
-            val cmd = listOf(
-                qemuBin.absolutePath,
-                "-L", filesDir.absolutePath,
-                "-accel", "tcg,tb-size=$tbSizeMb",
-                "-M", machineArg,
-                "-cpu", GuestProfile.cpu,
-                "-m", "${GuestProfile.ramMb}M",
-                "-kernel", ImageInstaller.kernelFile(this).absolutePath,
-                "-initrd", ImageInstaller.ramdiskFile(this).absolutePath,
-                "-append", GuestProfile.kernelAppend,
-                "-nic", "user,model=smc91c111,hostfwd=tcp:127.0.0.1:$ADB_PORT-:5555",
-                "-chardev", "socket,id=audio0,host=127.0.0.1,port=$AUDIO_PORT",
-                "-serial", "file:${bootLog.absolutePath}",
-                "-serial", "tcp:127.0.0.1:$QEMUD_PORT",
-                "-vnc", "127.0.0.1:$VNC_DISPLAY",
-                "-display", "none"
+            val cmd = id.neotica.minidroid.core.QemuCommandBuilder.buildArgs(
+                id.neotica.minidroid.core.QemuLaunchConfig(
+                    qemuBinaryPath = qemuBin.absolutePath,
+                    systemPath = ImageInstaller.systemFile(this).absolutePath,
+                    userdataPath = ImageInstaller.userdataFile(this).absolutePath,
+                    cachePath = ImageInstaller.cacheFile(this).absolutePath,
+                    sdcardPath = ImageInstaller.sdcardFile(this).absolutePath,
+                    kernelPath = ImageInstaller.kernelFile(this).absolutePath,
+                    initrdPath = ImageInstaller.ramdiskFile(this).absolutePath,
+                    cpu = GuestProfile.cpu,
+                    ramMb = GuestProfile.ramMb,
+                    width = GuestProfile.width,
+                    height = GuestProfile.height,
+                    kernelAppend = GuestProfile.kernelAppend,
+                    vncDisplay = VNC_DISPLAY,
+                    adbPort = ADB_PORT,
+                    qemudPort = QEMUD_PORT,
+                    audioPort = AUDIO_PORT,
+                    bootLogPath = bootLog.absolutePath,
+                    keymapsDirPath = filesDir.absolutePath
+                )
             )
 
             val pb = ProcessBuilder(cmd)

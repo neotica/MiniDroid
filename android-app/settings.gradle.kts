@@ -23,5 +23,6 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MiniDroid"
+include(":shared")
 include(":app")
 include(":hub")
