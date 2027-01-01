@@ -2,6 +2,8 @@ package id.neotica.minidroid.hub
 
 import id.neotica.minidroid.core.FlavorCatalog
 import id.neotica.minidroid.core.GuestCategory
+import id.neotica.minidroid.core.RomSource
+import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.InetSocketAddress
@@ -127,5 +129,70 @@ object MiniDroidCatalog {
         } finally {
             conn?.disconnect()
         }
+    }
+
+    /**
+     * Fetches the latest NeoticaOS firmware release tag for each NeoticaOS mobile flavor directly
+     * from `neotica-systems/NeoticaOS` GitHub Releases (e.g. `neoticaDonut -> donut-v0.6.0`).
+     */
+    fun fetchLatestNeoticaFirmware(): Map<String, String> {
+        val neoticaSpecs = FlavorCatalog.mobile.mapNotNull { spec ->
+            val src = spec.romSource as? RomSource.NeoticaRelease ?: return@mapNotNull null
+            spec.id to src
+        }
+        if (neoticaSpecs.isEmpty()) return emptyMap()
+
+        val result = mutableMapOf<String, String>()
+        val byRepo = neoticaSpecs.groupBy { it.second.repo }
+        for ((repo, specs) in byRepo) {
+            var conn: HttpURLConnection? = null
+            try {
+                val url = "https://api.github.com/repos/$repo/releases?per_page=30"
+                conn = (URL(url).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    connectTimeout = 6_000
+                    readTimeout = 6_000
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "MiniDroid-Hub/${BuildConfig.VERSION_NAME}")
+                }
+                if (conn.responseCode != HttpURLConnection.HTTP_OK) continue
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val releases = JSONArray(body)
+                for ((flavorId, source) in specs) {
+                    val tag = findLatestMatchingTag(releases, source.assetFilter, includePrerelease = false)
+                        ?: findLatestMatchingTag(releases, source.assetFilter, includePrerelease = true)
+                    if (tag != null) {
+                        result[flavorId] = tag
+                    }
+                }
+            } catch (_: Exception) {
+                // Offline or rate-limited; skip gracefully
+            } finally {
+                conn?.disconnect()
+            }
+        }
+        return result
+    }
+
+    private fun findLatestMatchingTag(
+        releases: JSONArray,
+        assetFilter: String,
+        includePrerelease: Boolean
+    ): String? {
+        for (i in 0 until releases.length()) {
+            val rel = releases.optJSONObject(i) ?: continue
+            if (rel.optBoolean("draft", false)) continue
+            if (!includePrerelease && rel.optBoolean("prerelease", false)) continue
+            val assets = rel.optJSONArray("assets") ?: continue
+            for (j in 0 until assets.length()) {
+                val asset = assets.optJSONObject(j) ?: continue
+                val name = asset.optString("name", "")
+                if (name.contains(assetFilter) && name.endsWith(".tar.gz")) {
+                    val tag = rel.optString("tag_name", "").trim()
+                    if (tag.isNotEmpty()) return tag
+                }
+            }
+        }
+        return null
     }
 }

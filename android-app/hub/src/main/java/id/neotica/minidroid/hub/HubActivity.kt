@@ -24,6 +24,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
+import id.neotica.minidroid.core.NeoticaReleaseUtils
 import kotlin.concurrent.thread
 
 class HubActivity : AppCompatActivity() {
@@ -34,6 +35,8 @@ class HubActivity : AppCompatActivity() {
 
     @Volatile
     private var latestRelease: ReleaseInfo? = null
+    @Volatile
+    private var latestNeoticaTags: Map<String, String> = emptyMap()
     @Volatile
     private var isFetchingRelease = false
     @Volatile
@@ -187,9 +190,13 @@ class HubActivity : AppCompatActivity() {
         refreshButton.alpha = 0.6f
         thread(name = "HubReleaseCheck", isDaemon = true) {
             val info = MiniDroidCatalog.fetchLatestRelease()
+            val neoticaTags = MiniDroidCatalog.fetchLatestNeoticaFirmware()
             runOnUiThread {
                 if (info != null) {
                     latestRelease = info
+                }
+                if (neoticaTags.isNotEmpty()) {
+                    latestNeoticaTags = neoticaTags
                 }
                 isFetchingRelease = false
                 refreshButton.isEnabled = true
@@ -459,6 +466,31 @@ class HubActivity : AppCompatActivity() {
                 marginStart = dp(6)
             })
         }
+        val latestOtaTag = if (spec.category == DeviceCategory.NEOTICA_OS) latestNeoticaTags[spec.id] else null
+        if (latestOtaTag != null) {
+            val otaVer = NeoticaReleaseUtils.displayVersion(latestOtaTag)
+            versionLine.addView(TextView(this).apply {
+                text = if (isInstalled) "\u2B06 OTA $otaVer" else "ROM $otaVer"
+                textSize = 10.5f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#E0E4FF"))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#39428A"))
+                    cornerRadius = dp(6).toFloat()
+                    setStroke(dp(1), Color.parseColor("#6D7AE0"))
+                }
+                setPadding(dp(7), dp(2), dp(7), dp(2))
+                setOnClickListener {
+                    if (isInstalled) {
+                        launchFlavor(spec, checkNeoticaOta = true)
+                    } else {
+                        openDownloadForFlavor(spec)
+                    }
+                }
+            }, LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                marginStart = dp(6)
+            })
+        }
         infoCol.addView(versionLine, LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
             topMargin = dp(6)
         })
@@ -519,13 +551,17 @@ class HubActivity : AppCompatActivity() {
         }
     }
 
-    private fun launchFlavor(spec: FlavorSpec) {
+    private fun launchFlavor(spec: FlavorSpec, checkNeoticaOta: Boolean = false) {
         val launchIntent = packageManager.getLaunchIntentForPackage(spec.packageName)
         if (launchIntent == null) {
             Toast.makeText(this, "${spec.title} has no launcher activity", Toast.LENGTH_SHORT).show()
             return
         }
         launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (checkNeoticaOta) {
+            launchIntent.putExtra("check_neotica_update", true)
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
         try {
             startActivity(launchIntent)
         } catch (e: Exception) {

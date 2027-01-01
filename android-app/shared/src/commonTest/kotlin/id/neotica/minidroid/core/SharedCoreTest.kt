@@ -149,4 +149,75 @@ class SharedCoreTest {
         assertEquals(0xAA.toByte(), boot[0x1FF])
         assertEquals("FAT32   ", ByteUtils.bytesToLatin1(boot, 0x52, 8))
     }
+
+    @Test
+    fun neoticaReleaseUtilsHandlesOtaVersioningAndPreservation() {
+        assertEquals("donut-v0.6.0", NeoticaReleaseUtils.extractTagFromFingerprint("donut-v0.6.0:82af213a99aeb5e5"))
+        assertEquals("donut-v0.6.0", NeoticaReleaseUtils.extractTagFromFingerprint("ota:donut-v0.6.0:0123456789abcdef"))
+        assertEquals("v0.5.2", NeoticaReleaseUtils.extractTagFromFingerprint("v0.5.2:deadbeef"))
+        assertNull(NeoticaReleaseUtils.extractTagFromFingerprint("local:custom.tar.gz"))
+
+        assertEquals("0.6.0", NeoticaReleaseUtils.extractSemverFromTag("donut-v0.6.0"))
+        assertEquals("0.3.0", NeoticaReleaseUtils.extractSemverFromTag("froyo-v0.3.0:225987f9d078be31"))
+        assertEquals("0.5.2", NeoticaReleaseUtils.extractSemverFromTag("ota:v0.5.2:abcd1234"))
+        assertNull(NeoticaReleaseUtils.extractSemverFromTag("android-1.6_r03-linux.zip"))
+        assertNull(NeoticaReleaseUtils.extractSemverFromTag("installed"))
+
+        assertTrue(NeoticaReleaseUtils.isNewerNeoticaTag("donut-v0.6.0", "donut-v0.5.4:82af213a99aeb5e5"))
+        assertTrue(NeoticaReleaseUtils.isNewerNeoticaTag("froyo-v0.3.0", "froyo-v0.2.1"))
+        assertFalse(NeoticaReleaseUtils.isNewerNeoticaTag("donut-v0.6.0", "ota:donut-v0.6.0:1234567890abcdef"))
+        assertFalse(NeoticaReleaseUtils.isNewerNeoticaTag("donut-v0.6.0", "ota:donut-v0.7.0:1234567890abcdef"))
+        assertFalse(NeoticaReleaseUtils.isNewerNeoticaTag("donut-v0.6.0", "local:test-build.tar.gz"))
+        assertTrue(NeoticaReleaseUtils.isNewerNeoticaTag("donut-v0.6.0", null))
+
+        // OTA-installed 0.7.0 MUST NOT be overwritten by older bundled 0.6.0 even if romVersion bumped
+        assertFalse(
+            NeoticaReleaseUtils.shouldRefreshRomFromBundledAssets(
+                storedRomVersion = 10,
+                bundledRomVersion = 11,
+                storedFingerprint = "ota:donut-v0.7.0:1111222233334444",
+                bundledFingerprint = "donut-v0.6.0:82af213a99aeb5e5"
+            )
+        )
+        // OTA-installed 0.6.0 MUST NOT be overwritten by same bundled 0.6.0
+        assertFalse(
+            NeoticaReleaseUtils.shouldRefreshRomFromBundledAssets(
+                storedRomVersion = 10,
+                bundledRomVersion = 10,
+                storedFingerprint = "ota:donut-v0.6.0:1111222233334444",
+                bundledFingerprint = "donut-v0.6.0:82af213a99aeb5e5"
+            )
+        )
+        // OTA-installed 0.5.4 SHOULD upgrade when APK bundles newer 0.6.0
+        assertTrue(
+            NeoticaReleaseUtils.shouldRefreshRomFromBundledAssets(
+                storedRomVersion = 9,
+                bundledRomVersion = 10,
+                storedFingerprint = "ota:donut-v0.5.4:1111222233334444",
+                bundledFingerprint = "donut-v0.6.0:82af213a99aeb5e5"
+            )
+        )
+        // Non-OTA bundled fingerprint change still refreshes
+        assertTrue(
+            NeoticaReleaseUtils.shouldRefreshRomFromBundledAssets(
+                storedRomVersion = 9,
+                bundledRomVersion = 10,
+                storedFingerprint = "donut-v0.5.4:aaaa",
+                bundledFingerprint = "donut-v0.6.0:bbbb"
+            )
+        )
+        // Non-OTA matching version & fingerprint skips refresh
+        assertFalse(
+            NeoticaReleaseUtils.shouldRefreshRomFromBundledAssets(
+                storedRomVersion = 10,
+                bundledRomVersion = 10,
+                storedFingerprint = "donut-v0.6.0:bbbb",
+                bundledFingerprint = "donut-v0.6.0:bbbb"
+            )
+        )
+
+        assertEquals("v0.6.0", NeoticaReleaseUtils.displayVersion("ota:donut-v0.6.0:abcdef0123456789"))
+        assertEquals("v0.3.0", NeoticaReleaseUtils.displayVersion("froyo-v0.3.0"))
+        assertEquals("custom.tar.gz", NeoticaReleaseUtils.displayVersion("local:custom.tar.gz"))
+    }
 }

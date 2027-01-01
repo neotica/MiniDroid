@@ -26,6 +26,8 @@ final class RomManager: ObservableObject {
     static let shared = RomManager()
 
     @Published var installedFingerprints: [String: String] = [:]
+    @Published var availableNeoticaUpdates: [String: String] = [:]
+    @Published var isCheckingUpdates: Bool = false
     @Published var busyFlavors: [String: String] = [:]
     @Published var lastError: String? = nil
 
@@ -92,6 +94,53 @@ final class RomManager: ObservableObject {
             }
         }
         installedFingerprints = map
+    }
+
+    /// Queries GitHub Releases once per NeoticaOS repository to discover newer firmware
+    /// for any installed NeoticaOS flavor without requiring a MiniDroid Desktop app update.
+    func checkNeoticaUpdates() async {
+        guard !isCheckingUpdates else { return }
+        isCheckingUpdates = true
+        defer { isCheckingUpdates = false }
+
+        let neoticaSpecs = FlavorCatalog.shared.all.filter {
+            MacosRomMetadata.shared.isNeoticaRelease(spec: $0)
+        }
+        let grouped = Dictionary(grouping: neoticaSpecs) {
+            MacosRomMetadata.shared.neoticaRepo(spec: $0) ?? "neotica-systems/NeoticaOS"
+        }
+
+        var foundUpdates = availableNeoticaUpdates
+        for (repo, specs) in grouped {
+            guard let apiURL = URL(string: "https://api.github.com/repos/\(repo)/releases?per_page=30") else {
+                continue
+            }
+            var req = URLRequest(url: apiURL)
+            req.setValue("application/vnd.github+json", forHTTPHeaderField: "Accept")
+            req.setValue("MiniDroid-macOS", forHTTPHeaderField: "User-Agent")
+
+            do {
+                let (data, response) = try await URLSession.shared.data(for: req)
+                guard let http = response as? HTTPURLResponse, http.statusCode == 200 else { continue }
+                let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
+                for spec in specs {
+                    guard let installedFp = installedFingerprints[spec.id] else {
+                        foundUpdates.removeValue(forKey: spec.id)
+                        continue
+                    }
+                    let filter = MacosRomMetadata.shared.neoticaAssetFilter(spec: spec) ?? "firmware"
+                    if let (latest, _) = findLatestNeoticaRelease(in: releases, filter: filter),
+                       MacosRomMetadata.shared.isNewerNeoticaTag(candidateTag: latest.tag_name, currentFingerprint: installedFp) {
+                        foundUpdates[spec.id] = latest.tag_name
+                    } else {
+                        foundUpdates.removeValue(forKey: spec.id)
+                    }
+                }
+            } catch {
+                // Offline or rate-limited; leave existing state untouched
+            }
+        }
+        availableNeoticaUpdates = foundUpdates
     }
 
     func ensureInstanceDisks(for flavorId: String, rom: InstalledRomPaths, sdCardSizeMb: Int32 = 512) throws -> InstanceDiskPaths {
@@ -197,6 +246,7 @@ final class RomManager: ObservableObject {
         if fm.fileExists(atPath: dir.path) {
             try fm.removeItem(at: dir)
         }
+        availableNeoticaUpdates.removeValue(forKey: flavorId)
         refreshInstalledStatus()
     }
 
@@ -208,9 +258,15 @@ final class RomManager: ObservableObject {
         do {
             if MacosRomMetadata.shared.isNeoticaRelease(spec: spec) {
                 try await downloadNeoticaRelease(spec: spec)
+                // Clear cache.img so Dalvik/cache rebuilds cleanly against updated system.img
+                let cacheFile = instanceDirectory(for: spec.id).appendingPathComponent("cache.img")
+                if fm.fileExists(atPath: cacheFile.path) {
+                    try? fm.removeItem(at: cacheFile)
+                }
             } else {
                 try await downloadAndroidSdkRom(spec: spec)
             }
+            availableNeoticaUpdates.removeValue(forKey: spec.id)
             refreshInstalledStatus()
         } catch {
             lastError = "Failed to download \(spec.title): \(error.localizedDescription)"
@@ -249,6 +305,7 @@ final class RomManager: ObservableObject {
             }
 
             try stageExtractedImages(from: searchRoot, flavorId: spec.id, tag: tag)
+            availableNeoticaUpdates.removeValue(forKey: spec.id)
             refreshInstalledStatus()
         } catch {
             lastError = "Import failed: \(error.localizedDescription)"
@@ -271,6 +328,21 @@ final class RomManager: ObservableObject {
         let browser_download_url: String
     }
 
+    private func findLatestNeoticaRelease(
+        in releases: [GitHubRelease],
+        filter: String
+    ) -> (GitHubRelease, GitHubAsset)? {
+        func findMatch(in list: [GitHubRelease]) -> (GitHubRelease, GitHubAsset)? {
+            for rel in list where rel.draft != true {
+                if let tar = rel.assets.first(where: { $0.name.contains(filter) && $0.name.hasSuffix(".tar.gz") }) {
+                    return (rel, tar)
+                }
+            }
+            return nil
+        }
+        return findMatch(in: releases.filter { $0.prerelease != true }) ?? findMatch(in: releases)
+    }
+
     private func downloadNeoticaRelease(spec: GuestFlavorSpec) async throws {
         let repo = MacosRomMetadata.shared.neoticaRepo(spec: spec) ?? "neotica-systems/NeoticaOS"
         let filter = MacosRomMetadata.shared.neoticaAssetFilter(spec: spec) ?? "firmware"
@@ -286,17 +358,7 @@ final class RomManager: ObservableObject {
         }
 
         let releases = try JSONDecoder().decode([GitHubRelease].self, from: data)
-        func findMatch(in list: [GitHubRelease]) -> (GitHubRelease, GitHubAsset)? {
-            for rel in list where rel.draft != true {
-                if let tar = rel.assets.first(where: { $0.name.contains(filter) && $0.name.hasSuffix(".tar.gz") }) {
-                    return (rel, tar)
-                }
-            }
-            return nil
-        }
-
-        guard let (release, tarAsset) = findMatch(in: releases.filter { $0.prerelease != true })
-            ?? findMatch(in: releases) else {
+        guard let (release, tarAsset) = findLatestNeoticaRelease(in: releases, filter: filter) else {
             throw RomError.missingAsset("No NeoticaOS release matching '\(filter)' found in \(repo).")
         }
 

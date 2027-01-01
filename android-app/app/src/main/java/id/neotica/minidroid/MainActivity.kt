@@ -29,6 +29,7 @@ import android.view.inputmethod.InputMethodManager
 import android.widget.Button
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.ProgressBar
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
@@ -39,11 +40,13 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import id.neotica.minidroid.core.NeoticaReleaseUtils
 import java.io.File
 import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.concurrent.thread
 
 class MainActivity : AppCompatActivity() {
@@ -52,12 +55,14 @@ class MainActivity : AppCompatActivity() {
         private const val PREFS = "minidroid_prefs"
         private const val KEY_FULLSCREEN = "fullscreen_mode"
         private const val REQ_POST_NOTIFICATIONS = 2001
+        const val EXTRA_CHECK_NEOTICA_UPDATE = "check_neotica_update"
     }
 
     private lateinit var rootLayout: LinearLayout
     private lateinit var topBar: LinearLayout
     private lateinit var statusText: TextView
     private lateinit var recBadgeButton: Button
+    private var otaBadgeButton: Button? = null
     private lateinit var emulatorFrame: FrameLayout
     private lateinit var emulatorView: EmulatorView
     private lateinit var dpadDock: FrameLayout
@@ -84,6 +89,10 @@ class MainActivity : AppCompatActivity() {
     private var vncClient: VncClient? = null
     private var screenRecorder: ScreenRecorder? = null
     private var adbPollerRunning = false
+    @Volatile
+    private var availableOtaRelease: NeoticaReleaseInfo? = null
+    @Volatile
+    private var isOtaUpdating = false
 
     private val stateListener: (String, Boolean) -> Unit = { state, running ->
         runOnUiThread {
@@ -162,6 +171,20 @@ class MainActivity : AppCompatActivity() {
                 marginEnd = dp(6)
             }
         )
+        if (NeoticaOtaUpdater.isSupported()) {
+            otaBadgeButton = makeTopButton("⬆ OTA", "#5A65B8") {
+                openNeoticaOtaUpdater(preferCached = true)
+            }.apply {
+                visibility = View.GONE
+                setTypeface(null, Typeface.BOLD)
+            }
+            topBar.addView(
+                otaBadgeButton,
+                LinearLayout.LayoutParams(LayoutParams.WRAP_CONTENT, LayoutParams.WRAP_CONTENT).apply {
+                    marginEnd = dp(6)
+                }
+            )
+        }
         topBar.addView(
             makeTopButton("Logcat", "#334155") {
                 showLogcatDialog()
@@ -348,6 +371,24 @@ class MainActivity : AppCompatActivity() {
             connectVnc()
         }
         startAdbStatusPoller()
+
+        if (NeoticaOtaUpdater.isSupported()) {
+            if (intent?.getBooleanExtra(EXTRA_CHECK_NEOTICA_UPDATE, false) == true) {
+                intent.removeExtra(EXTRA_CHECK_NEOTICA_UPDATE)
+                openNeoticaOtaUpdater(preferCached = false)
+            } else {
+                checkNeoticaOtaSilently()
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (NeoticaOtaUpdater.isSupported() && intent.getBooleanExtra(EXTRA_CHECK_NEOTICA_UPDATE, false)) {
+            intent.removeExtra(EXTRA_CHECK_NEOTICA_UPDATE)
+            openNeoticaOtaUpdater(preferCached = false)
+        }
     }
 
     private fun ensureNotificationPermission() {
@@ -967,6 +1008,14 @@ class MainActivity : AppCompatActivity() {
         )
 
         val entries = mutableListOf<Pair<String, () -> Unit>>()
+        if (NeoticaOtaUpdater.isSupported()) {
+            val installedFp = ImageInstaller.getInstalledFingerprint(this)
+            val installedVer = NeoticaReleaseUtils.displayVersion(installedFp)
+            val otaLabel = availableOtaRelease?.let {
+                "⬆ NeoticaOS Firmware Update (New: ${it.displayVersion})"
+            } ?: "Check NeoticaOS Firmware Update ($installedVer)"
+            entries += otaLabel to { openNeoticaOtaUpdater(preferCached = false) }
+        }
         entries += "Take Screenshot" to { takeScreenshot() }
         entries += recLabel to { toggleScreenRecording() }
         if (availableSkins.size > 1) {
@@ -1019,6 +1068,245 @@ class MainActivity : AppCompatActivity() {
                 entries.getOrNull(which)?.second?.invoke()
             }
             .show()
+    }
+
+    private fun checkNeoticaOtaSilently() {
+        thread(name = "NeoticaOtaCheck", isDaemon = true) {
+            val latest = NeoticaOtaUpdater.fetchLatestRelease() ?: return@thread
+            val installedFp = ImageInstaller.getInstalledFingerprint(applicationContext)
+            val hasUpdate = NeoticaReleaseUtils.isNewerNeoticaTag(latest.tagName, installedFp)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (hasUpdate) {
+                    availableOtaRelease = latest
+                    otaBadgeButton?.apply {
+                        text = "⬆ ${latest.displayVersion}"
+                        visibility = View.VISIBLE
+                    }
+                } else {
+                    availableOtaRelease = null
+                    otaBadgeButton?.visibility = View.GONE
+                }
+            }
+        }
+    }
+
+    private fun openNeoticaOtaUpdater(preferCached: Boolean) {
+        if (isOtaUpdating) {
+            Toast.makeText(this, "A NeoticaOS firmware update is already in progress", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val installedFp = ImageInstaller.getInstalledFingerprint(this)
+        val cached = availableOtaRelease
+        if (preferCached && cached != null && NeoticaReleaseUtils.isNewerNeoticaTag(cached.tagName, installedFp)) {
+            showNeoticaOtaDialog(cached, installedFp, hasUpdate = true)
+            return
+        }
+
+        val checkingMsg = TextView(this).apply {
+            text = "Checking GitHub Releases for the latest ${GuestProfile.osName} firmware..."
+            setPadding(dp(20), dp(16), dp(20), dp(16))
+        }
+        val checkingDialog = AlertDialog.Builder(this)
+            .setTitle("NeoticaOS OTA Update")
+            .setView(checkingMsg)
+            .setCancelable(true)
+            .show()
+
+        thread(name = "NeoticaOtaManualCheck", isDaemon = true) {
+            val result = runCatching { NeoticaOtaUpdater.fetchLatestReleaseOrThrow() }
+            val currentFp = ImageInstaller.getInstalledFingerprint(applicationContext)
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                if (checkingDialog.isShowing) checkingDialog.dismiss()
+                result.onSuccess { latest ->
+                    val hasUpdate = NeoticaReleaseUtils.isNewerNeoticaTag(latest.tagName, currentFp)
+                    if (hasUpdate) {
+                        availableOtaRelease = latest
+                        otaBadgeButton?.apply {
+                            text = "⬆ ${latest.displayVersion}"
+                            visibility = View.VISIBLE
+                        }
+                    } else {
+                        availableOtaRelease = null
+                        otaBadgeButton?.visibility = View.GONE
+                    }
+                    showNeoticaOtaDialog(latest, currentFp, hasUpdate)
+                }.onFailure { err ->
+                    AlertDialog.Builder(this)
+                        .setTitle("Could Not Check for Updates")
+                        .setMessage("Failed to reach NeoticaOS releases:\n${err.message ?: "Unknown network error"}")
+                        .setPositiveButton("OK", null)
+                        .show()
+                }
+            }
+        }
+    }
+
+    private fun showNeoticaOtaDialog(
+        release: NeoticaReleaseInfo,
+        installedFp: String?,
+        hasUpdate: Boolean
+    ) {
+        val currentVer = NeoticaReleaseUtils.displayVersion(installedFp)
+        val otaSuffix = if (NeoticaReleaseUtils.isOtaFingerprint(installedFp)) " (OTA)" else " (Bundled)"
+        val sizeStr = if (release.assetSizeBytes > 0L) {
+            String.format(Locale.US, " (%.1f MB)", release.assetSizeBytes / (1024.0 * 1024.0))
+        } else {
+            ""
+        }
+        val notesSnippet = release.releaseNotes
+            .lineSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .take(8)
+            .joinToString("\n")
+            .take(500)
+
+        val message = buildString {
+            append("Installed: $currentVer$otaSuffix\n")
+            append("Latest: ${release.displayVersion}$sizeStr (${release.tagName})\n\n")
+            if (hasUpdate) {
+                append("A newer ${GuestProfile.osName} firmware is available directly from NeoticaOS releases — no MiniDroid app update needed!\n\n")
+            } else {
+                append("Your ${GuestProfile.osName} firmware is already up to date.\n\n")
+            }
+            if (notesSnippet.isNotEmpty()) {
+                append("Release notes:\n$notesSnippet\n\n")
+            }
+            append("Your installed apps, /data, and virtual SD card are preserved. ${GuestProfile.osName} will reboot automatically after SHA-256 verification.")
+        }
+
+        AlertDialog.Builder(this)
+            .setTitle(if (hasUpdate) "Update ${GuestProfile.osName} to ${release.displayVersion}?" else "${GuestProfile.osName} Is Up to Date")
+            .setMessage(message)
+            .setPositiveButton(if (hasUpdate) "Download & Update" else "Reinstall ${release.displayVersion}") { _, _ ->
+                startNeoticaOtaInstall(release)
+            }
+            .setNegativeButton(if (hasUpdate) "Later" else "Close", null)
+            .show()
+    }
+
+    private fun startNeoticaOtaInstall(release: NeoticaReleaseInfo) {
+        if (isOtaUpdating) return
+        isOtaUpdating = true
+        val cancelled = AtomicBoolean(false)
+
+        val container = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(22), dp(16), dp(22), dp(12))
+        }
+        val stageText = TextView(this).apply {
+            text = "Preparing download for ${release.displayVersion}..."
+            textSize = 13.5f
+        }
+        val progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100
+            isIndeterminate = true
+        }
+        container.addView(stageText)
+        container.addView(
+            progressBar,
+            LinearLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT).apply {
+                topMargin = dp(12)
+            }
+        )
+
+        val dialog = AlertDialog.Builder(this)
+            .setTitle("Updating ${GuestProfile.osName} (${release.displayVersion})")
+            .setView(container)
+            .setCancelable(false)
+            .setNegativeButton("Cancel", null)
+            .show()
+
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.setOnClickListener {
+            cancelled.set(true)
+            stageText.text = "Cancelling update..."
+            it.isEnabled = false
+        }
+
+        thread(name = "NeoticaOtaInstall", isDaemon = true) {
+            try {
+                val staged = NeoticaOtaUpdater.downloadAndStage(
+                    context = applicationContext,
+                    release = release,
+                    isCancelled = { cancelled.get() },
+                    onProgress = { stage, percent ->
+                        runOnUiThread {
+                            if (!isDestroyed) {
+                                stageText.text = stage
+                                if (percent != null) {
+                                    progressBar.isIndeterminate = false
+                                    progressBar.progress = percent
+                                } else {
+                                    progressBar.isIndeterminate = true
+                                }
+                            }
+                        }
+                    }
+                )
+
+                // Point of no return: firmware is downloaded, checksum-verified, and extracted.
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.isEnabled = false
+                        stageText.text = "Stopping emulator to apply firmware..."
+                        progressBar.isIndeterminate = true
+                        stopScreenRecording()
+                        disconnectVnc()
+                    }
+                }
+                EmulatorService.stopVm(applicationContext)
+                var waited = 0
+                while (EmulatorService.isRunning && waited < 4000) {
+                    Thread.sleep(100)
+                    waited += 100
+                }
+                Thread.sleep(300)
+
+                runOnUiThread {
+                    if (!isDestroyed) {
+                        stageText.text = "Installing ${release.displayVersion} images..."
+                    }
+                }
+                NeoticaOtaUpdater.applyStagedUpdate(applicationContext, staged)
+
+                runOnUiThread {
+                    isOtaUpdating = false
+                    availableOtaRelease = null
+                    otaBadgeButton?.visibility = View.GONE
+                    if (!isDestroyed) {
+                        if (dialog.isShowing) dialog.dismiss()
+                        Toast.makeText(
+                            this,
+                            "Updated to ${GuestProfile.osName} ${release.displayVersion}! Rebooting...",
+                            Toast.LENGTH_LONG
+                        ).show()
+                    }
+                }
+                EmulatorService.startVm(applicationContext)
+            } catch (_: OtaCancelledException) {
+                runOnUiThread {
+                    isOtaUpdating = false
+                    if (!isDestroyed) {
+                        if (dialog.isShowing) dialog.dismiss()
+                        Toast.makeText(this, "Firmware update cancelled", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    isOtaUpdating = false
+                    if (!isDestroyed) {
+                        if (dialog.isShowing) dialog.dismiss()
+                        AlertDialog.Builder(this)
+                            .setTitle("Firmware Update Failed")
+                            .setMessage("Your existing firmware and data were not modified.\n\nError: ${e.message ?: "Unknown error"}")
+                            .setPositiveButton("OK", null)
+                            .show()
+                    }
+                }
+            }
+        }
     }
 
     private fun showDeviceSkinDialog(availableSkins: List<DeviceSkinSpec>) {

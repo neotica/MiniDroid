@@ -1,6 +1,7 @@
 package id.neotica.minidroid
 
 import android.content.Context
+import id.neotica.minidroid.core.NeoticaReleaseUtils
 import java.io.File
 import java.io.FileOutputStream
 import java.util.zip.GZIPInputStream
@@ -15,8 +16,9 @@ object ImageInstaller {
 
     fun imagesDir(context: Context): File = File(context.filesDir, "images").apply { mkdirs() }
     fun keymapsDir(context: Context): File = File(context.filesDir, "keymaps").apply { mkdirs() }
-    private fun romVersionFile(context: Context) = File(imagesDir(context), ".rom_version")
-    private fun romFingerprintFile(context: Context) = File(imagesDir(context), ".rom_fingerprint")
+    fun romVersionFile(context: Context) = File(imagesDir(context), ".rom_version")
+    fun romFingerprintFile(context: Context) = File(imagesDir(context), ".rom_fingerprint")
+    fun userdataOtaBaseFile(context: Context) = File(imagesDir(context), "userdata-ota-base.img")
 
     fun getConfiguredSdCardMb(context: Context): Int {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -55,6 +57,18 @@ object ImageInstaller {
     fun enUsKeymapFile(context: Context) = File(keymapsDir(context), "en-us")
     fun bootLogFile(context: Context) = File(context.filesDir, "boot.log")
 
+    /**
+     * Returns the active ROM fingerprint (either OTA-installed `ota:<tag>:<hash>` or bundled `<tag>:<hash>`).
+     */
+    fun getInstalledFingerprint(context: Context): String? {
+        val stored = try {
+            romFingerprintFile(context).takeIf { it.exists() }?.readText()?.trim()?.ifEmpty { null }
+        } catch (_: Exception) {
+            null
+        }
+        return stored ?: readAssetText(context, "$ASSET_DIR/rom.fingerprint")
+    }
+
     private fun readAssetText(context: Context, assetPath: String): String? {
         return try {
             context.assets.open(assetPath).bufferedReader().use { it.readText().trim() }.ifEmpty { null }
@@ -78,12 +92,16 @@ object ImageInstaller {
         }
         val bundledFingerprint = readAssetText(context, "$ASSET_DIR/rom.fingerprint")
         val storedFingerprint = try {
-            romFingerprintFile(context).takeIf { it.exists() }?.readText()?.trim()
+            romFingerprintFile(context).takeIf { it.exists() }?.readText()?.trim()?.ifEmpty { null }
         } catch (_: Exception) {
             null
         }
-        val needsRomRefresh = storedRomVersion < romVersion ||
-            (bundledFingerprint != null && bundledFingerprint != storedFingerprint)
+        val needsRomRefresh = NeoticaReleaseUtils.shouldRefreshRomFromBundledAssets(
+            storedRomVersion = storedRomVersion,
+            bundledRomVersion = romVersion,
+            storedFingerprint = storedFingerprint,
+            bundledFingerprint = bundledFingerprint
+        )
 
         val kernel = kernelFile(context)
         val ramdisk = ramdiskFile(context)
@@ -92,6 +110,7 @@ object ImageInstaller {
             if (kernel.exists()) kernel.delete()
             if (ramdisk.exists()) ramdisk.delete()
             if (sysFile.exists()) sysFile.delete()
+            userdataOtaBaseFile(context).takeIf { it.exists() }?.delete()
         }
         copyAssetIfMissing(context, "$ASSET_DIR/kernel-qemu", kernel) {
             onProgress("Extracting Linux kernel...")
@@ -102,7 +121,7 @@ object ImageInstaller {
         gunzipAssetIfMissing(context, "$ASSET_DIR/system.img.z", sysFile) {
             onProgress("Extracting ${GuestProfile.osName} system image...")
         }
-        if (needsRomRefresh) {
+        if (needsRomRefresh || (!romFingerprintFile(context).exists() && bundledFingerprint != null)) {
             try {
                 romVersionFile(context).writeText(romVersion.toString())
                 if (bundledFingerprint != null) {
@@ -131,7 +150,17 @@ object ImageInstaller {
     fun resetUserdata(context: Context) {
         userdataFile(context).delete()
         cacheFile(context).delete()
-        gunzipAssetIfMissing(context, "$ASSET_DIR/userdata.img.z", userdataFile(context)) {}
+        val otaBase = userdataOtaBaseFile(context)
+        if (otaBase.exists() && otaBase.length() > 0L) {
+            val tmp = File(imagesDir(context), "userdata.img.tmp")
+            otaBase.copyTo(tmp, overwrite = true)
+            if (!tmp.renameTo(userdataFile(context))) {
+                tmp.copyTo(userdataFile(context), overwrite = true)
+                tmp.delete()
+            }
+        } else {
+            gunzipAssetIfMissing(context, "$ASSET_DIR/userdata.img.z", userdataFile(context)) {}
+        }
         if (hasAsset(context, "$ASSET_DIR/cache.img.z")) {
             gunzipAssetIfMissing(context, "$ASSET_DIR/cache.img.z", cacheFile(context)) {}
         }

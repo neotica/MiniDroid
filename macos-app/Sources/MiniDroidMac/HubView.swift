@@ -3,8 +3,8 @@ import MiniDroidCore
 import SwiftUI
 import UniformTypeIdentifiers
 
-/// Unified macOS Hub window listing all 13 NeoticaOS, MiniDroid, and MiniWear flavors
-/// with on-demand ROM downloading, local NeoticaOS tarball importing, and multi-window launching.
+/// Unified macOS Hub window listing all 16 NeoticaOS, MiniDroid, and MiniWear flavors
+/// with on-demand ROM downloading, automatic NeoticaOS OTA checks, local tarball importing, and multi-window launching.
 struct HubView: View {
     @ObservedObject var romManager = RomManager.shared
     @ObservedObject var registry = EmulatorRegistry.shared
@@ -77,8 +77,24 @@ struct HubView: View {
             }
         }
         .frame(minWidth: 740, minHeight: 520)
+        .task {
+            await romManager.checkNeoticaUpdates()
+        }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
+            ToolbarItemGroup(placement: .primaryAction) {
+                Button {
+                    Task { await romManager.checkNeoticaUpdates() }
+                } label: {
+                    if romManager.isCheckingUpdates {
+                        ProgressView()
+                            .controlSize(.small)
+                    } else {
+                        Label("Check Firmware Updates", systemImage: "arrow.clockwise")
+                    }
+                }
+                .disabled(romManager.isCheckingUpdates)
+                .help("Check GitHub Releases for newer NeoticaOS firmware")
+
                 Button {
                     NSWorkspace.shared.open(romManager.baseDir)
                 } label: {
@@ -110,6 +126,7 @@ struct HubView: View {
         let isInstalled = romManager.installedFingerprints[spec.id] != nil
         let isRunning = registry.isRunning(spec.id)
         let isBusy = romManager.busyFlavors[spec.id] != nil
+        let hasUpdate = romManager.availableNeoticaUpdates[spec.id] != nil
 
         return HStack(spacing: 10) {
             Text(spec.emoji)
@@ -122,6 +139,12 @@ struct HubView: View {
                     .foregroundStyle(.secondary)
             }
             Spacer()
+            if hasUpdate && !isBusy {
+                Image(systemName: "arrow.up.circle.fill")
+                    .foregroundStyle(Color(hex: spec.accentColorHex))
+                    .font(.caption)
+                    .help("New NeoticaOS firmware available")
+            }
             if isRunning {
                 Circle()
                     .fill(Color.green)
@@ -143,6 +166,7 @@ struct HubView: View {
         let isInstalled = installedFp != nil
         let isRunning = registry.isRunning(spec.id)
         let busyMsg = romManager.busyFlavors[spec.id]
+        let availableUpdateTag = romManager.availableNeoticaUpdates[spec.id]
 
         return ScrollView {
             VStack(alignment: .leading, spacing: 20) {
@@ -198,6 +222,34 @@ struct HubView: View {
                     .background(Color.orange.opacity(0.12), in: RoundedRectangle(cornerRadius: 10))
                 }
 
+                if let updateTag = availableUpdateTag, busyMsg == nil {
+                    let nextVer = MacosRomMetadata.shared.displayNeoticaVersion(tagOrFingerprint: updateTag)
+                    let curVer = MacosRomMetadata.shared.displayNeoticaVersion(tagOrFingerprint: installedFp)
+                    HStack(spacing: 12) {
+                        Image(systemName: "arrow.up.circle.fill")
+                            .font(.title2)
+                            .foregroundStyle(Color(hex: spec.accentColorHex))
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("NeoticaOS \(nextVer) Available")
+                                .font(.headline)
+                            Text("Installed: \(curVer) \u{2022} Your /data and virtual SD card are preserved.")
+                                .font(.caption)
+                                .foregroundStyle(.secondary)
+                        }
+                        Spacer()
+                        Button {
+                            registry.controllers[spec.id]?.stop()
+                            Task { await romManager.downloadRom(for: spec) }
+                        } label: {
+                            Label("Update to \(nextVer)", systemImage: "arrow.down.circle.fill")
+                        }
+                        .buttonStyle(.borderedProminent)
+                    }
+                    .padding(14)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(hex: spec.accentColorHex).opacity(0.14), in: RoundedRectangle(cornerRadius: 12))
+                }
+
                 if let busyMsg {
                     HStack(spacing: 12) {
                         ProgressView()
@@ -234,6 +286,7 @@ struct HubView: View {
                         }
 
                         Button {
+                            registry.controllers[spec.id]?.stop()
                             Task { await romManager.downloadRom(for: spec) }
                         } label: {
                             Label("Update ROM", systemImage: "arrow.down.circle")

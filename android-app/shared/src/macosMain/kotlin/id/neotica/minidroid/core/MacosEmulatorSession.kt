@@ -217,4 +217,10 @@ object MacosRomMetadata {
     fun ensureSdCardImage(path: String, sizeMb: Int) {
         Fat32FormatterCore.createFat32Image(path, sizeMb, "SDCARD")
     }
+
+    fun isNewerNeoticaTag(candidateTag: String, currentFingerprint: String?): Boolean =
+        NeoticaReleaseUtils.isNewerNeoticaTag(candidateTag, currentFingerprint)
+
+    fun displayNeoticaVersion(tagOrFingerprint: String?): String =
+        NeoticaReleaseUtils.displayVersion(tagOrFingerprint)
 }
