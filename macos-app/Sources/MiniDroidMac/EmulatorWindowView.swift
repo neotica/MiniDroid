@@ -139,6 +139,27 @@ private struct EmulatorSessionContent: View {
                 .disabled(!controller.isRunning)
                 .help("Install .apk via ADB (or drag & drop onto window)")
 
+                Menu {
+                    Text(controller.hostAdbStatus.summary)
+                    Divider()
+                    Toggle("Auto-connect ADB to Android Studio", isOn: Binding(
+                        get: { controller.adbAutoConnectEnabled },
+                        set: { controller.setAdbAutoConnectEnabled($0) }
+                    ))
+                    Button("Reconnect ADB Now") {
+                        controller.reconnectHostAdbBridge()
+                    }
+                    .disabled(!controller.isRunning || !controller.adbAutoConnectEnabled)
+                    Button("Copy adb connect Command") {
+                        controller.copyAdbConnectCommand()
+                    }
+                    Divider()
+                    Text("ADB endpoint: 127.0.0.1:\(controller.spec.adbPort)")
+                } label: {
+                    Label("ADB", systemImage: controller.hostAdbStatus.systemImageName)
+                }
+                .help(controller.hostAdbStatus.summary)
+
                 Button { controller.toggleLogcat() } label: {
                     Label("Logcat", systemImage: "terminal")
                 }

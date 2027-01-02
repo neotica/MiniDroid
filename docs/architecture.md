@@ -60,7 +60,16 @@ Each Gradle product flavor defines a unique `GUEST_PORT_OFFSET` so multiple flav
 | `neoticaDonut` (NeoticaOS 1.6) | `id.neotica.minidroid.neotica.donut` | `arm926` | `110` | `6011` (`:111`) | `15665` | `15666` | `15668` | `18190` |
 | `neoticaFroyo` (NeoticaOS 2.2) | `id.neotica.minidroid.neotica.froyo` | `arm926` | `120` | `6021` (`:121`) | `15675` | `15676` | `15678` | `18200` |
 
-## 5. ROM Customization (`scripts/inject-system-apk.py`)
+## 5. macOS Host ADB Auto-Connect (`macos-app/Sources/MiniDroidMac/HostAdbBridge.swift`)
+
+Each running flavor's QEMU user-networking forwards `127.0.0.1:<adbPort>` to guest `adbd` on port 5555. On the macOS desktop app, `HostAdbBridge` registers that endpoint with the **host ADB server** (the same server Android Studio and `adb` use on `127.0.0.1:5037`, or `ANDROID_ADB_SERVER_ADDRESS`/`ANDROID_ADB_SERVER_PORT` if set):
+
+- Uses the host ADB server smart-socket protocol directly (`host:connect:127.0.0.1:<adbPort>` / `host:disconnect:...`) — no dependency on locating the `adb` binary.
+- Default **ON** (`adbAutoConnectEnabled` UserDefaults key); the emulator toolbar **ADB** menu shows live status, toggles auto-connect, offers **Reconnect ADB Now**, and copies `adb connect 127.0.0.1:<adbPort>`.
+- Retries every 2 s while the VM runs (waiting for ADB server / guest adbd), then heartbeats every 8 s so a restarted ADB server re-registers automatically. Stop / window close / app quit disconnects the endpoint.
+- Android Studio sees the guest as a **network ADB device** (`127.0.0.1:<adbPort>`) — install/debug/logcat work; emulator-console features (cold boot, snapshots, AVD controls) do not apply.
+
+## 6. ROM Customization (`scripts/inject-system-apk.py`)
 
 Directly modifies stock YAFFS2 `system.img` (2048 + 64 B OOB, 64-page erase-block aligned) without unpacking/repacking the entire filesystem:
 1. Appends `HoloMarket.apk` into `/system/app/HoloMarket.apk` (`0644 root:root`).
