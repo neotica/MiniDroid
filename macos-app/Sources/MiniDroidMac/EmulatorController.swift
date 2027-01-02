@@ -47,12 +47,17 @@ final class EmulatorController: ObservableObject {
     @Published var showLogcat: Bool = false
     @Published var logcatLines: [String] = []
     @Published var toastMessage: String? = nil
+    @Published var adbAutoConnectEnabled: Bool
+    @Published var hostAdbStatus: HostAdbBridgeStatus = .off
 
     private var qemuProcess: Process? = nil
     private var session: MacosEmulatorSession? = nil
     private var listenerAdapter: ListenerAdapter? = nil
     private var logcatAdapter: LogcatAdapter? = nil
+    private var hostAdbBridge: HostAdbBridge? = nil
     private let audioSink = MacAudioSink()
+
+    private static let adbAutoConnectDefaultsKey = "adbAutoConnectEnabled"
 
     var availableSkins: [DeviceSkinSpec] {
         DeviceSkinCatalog.shared.availableForGuest(
@@ -65,6 +70,11 @@ final class EmulatorController: ObservableObject {
     init(spec: GuestFlavorSpec) {
         self.spec = spec
         self.frameSize = CGSize(width: Int(spec.width), height: Int(spec.height))
+        if UserDefaults.standard.object(forKey: Self.adbAutoConnectDefaultsKey) == nil {
+            self.adbAutoConnectEnabled = true
+        } else {
+            self.adbAutoConnectEnabled = UserDefaults.standard.bool(forKey: Self.adbAutoConnectDefaultsKey)
+        }
         let savedSkinId = UserDefaults.standard.string(forKey: "skin_\(spec.id)") ?? "none"
         let skin = DeviceSkinCatalog.shared.findById(id: savedSkinId)
         if DeviceSkinCatalog.shared.isCompatibleWithGuest(
@@ -143,6 +153,7 @@ final class EmulatorController: ObservableObject {
                     guard let self else { return }
                     if self.qemuProcess === finishedProc {
                         self.qemuProcess = nil
+                        self.stopHostAdbBridge()
                         self.session?.stopAll()
                         self.session = nil
                         self.audioSink.stop()
@@ -158,6 +169,7 @@ final class EmulatorController: ObservableObject {
             self.isRunning = true
             statusText = "Booting \(spec.osName)..."
             sess.connectVnc()
+            startHostAdbBridge()
             objectWillChange.send()
             EmulatorRegistry.shared.objectWillChange.send()
         } catch {
@@ -168,6 +180,7 @@ final class EmulatorController: ObservableObject {
 
     func stop() {
         stopLogcat()
+        stopHostAdbBridge()
         session?.stopAll()
         session = nil
         listenerAdapter = nil
@@ -190,6 +203,62 @@ final class EmulatorController: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { [weak self] in
             self?.start()
         }
+    }
+
+    // MARK: - Host ADB Server Auto-Connect (Android Studio)
+
+    var adbConnectCommand: String {
+        "adb connect 127.0.0.1:\(spec.adbPort)"
+    }
+
+    func setAdbAutoConnectEnabled(_ enabled: Bool) {
+        adbAutoConnectEnabled = enabled
+        UserDefaults.standard.set(enabled, forKey: Self.adbAutoConnectDefaultsKey)
+        if !enabled {
+            stopHostAdbBridge()
+        } else if isRunning {
+            startHostAdbBridge()
+        }
+    }
+
+    func reconnectHostAdbBridge() {
+        guard isRunning, adbAutoConnectEnabled else { return }
+        if hostAdbBridge == nil {
+            startHostAdbBridge()
+        } else {
+            hostAdbBridge?.reconnectNow()
+        }
+    }
+
+    func copyAdbConnectCommand() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(adbConnectCommand, forType: .string)
+        showToast("Copied: \(adbConnectCommand)")
+    }
+
+    private func startHostAdbBridge() {
+        guard adbAutoConnectEnabled else {
+            hostAdbStatus = .off
+            return
+        }
+        if hostAdbBridge != nil {
+            return
+        }
+        let bridge = HostAdbBridge(devicePort: Int(spec.adbPort))
+        bridge.onStatus = { [weak self] status in
+            DispatchQueue.main.async {
+                self?.hostAdbStatus = status
+            }
+        }
+        hostAdbBridge = bridge
+        hostAdbStatus = .waitingForAdbServer
+        bridge.start()
+    }
+
+    private func stopHostAdbBridge() {
+        hostAdbBridge?.stop()
+        hostAdbBridge = nil
+        hostAdbStatus = .off
     }
 
     // MARK: - Input Forwarding
